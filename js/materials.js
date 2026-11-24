@@ -15,10 +15,14 @@
 window.MATERIAL_DEFS = {
   glass_green: {
     kind: "glass",
-    tint: [0.62, 0.80, 0.70],      // low-iron alternative: slightly green float glass
-    alpha: 0.24,                   // transparency at normal incidence
-    roughness: 0.02,
-    ior: 1.52
+    // Green float glass, pushed a little greener than real glass so the towers
+    // read as green from a distance. The tint filters (multiplies) everything
+    // seen through the glass instead of being mixed in like a paint colour.
+    tint: [0.60, 0.82, 0.66],      // lower numbers = darker / stronger tint
+    roughness: 0.0,                // perfectly smooth: sharp reflections
+    ior: 1.52,                     // soda-lime float glass (~4% reflection face-on)
+    coating: 1.0,                  // reflective coating layer: 0 = plain glass, 1 = full coating
+    coatingIor: 1.9                // coating strength: 1.9 adds ~10% face-on; raise for more mirror-like
   },
 
   aluminum_light: {
@@ -45,10 +49,39 @@ window.MATERIAL_DEFS = {
     offColor: [0.25, 0.22, 0.22]   // frosted diffuser look when switched off
   },
 
+  // Floorplates and core. (The name is kept because the Rhino exporter assigns
+  // it; the colour is no longer off-white.)
   paint_offwhite: {
     kind: "paint",
-    color: [0.86, 0.87, 0.80],     // soft white, slightly yellow-green
-    roughness: 0.38
+    hex: "#8A938B",                // green-grey, mid value; edit like any hex colour
+    roughness: 0.72,               // eggshell paint: only a faint sheen
+    fill: 0.45                     // even light on top and underside so both read the same colour (0 = off)
+  },
+
+  // ── City context (models/context.glb, from tools/export_context.py) ──────
+  // Kept plain, like an architectural massing model, so the towers stay the focus.
+  context_massing: {
+    kind: "paint",
+    hex: "#C8C5BE",                // light warm grey
+    roughness: 0.85
+  },
+
+  context_ground: {
+    kind: "paint",
+    hex: "#9A978F",                // building lots: mid grey paving
+    roughness: 0.92
+  },
+
+  asphalt: {
+    kind: "paint",
+    hex: "#3B3C3D",
+    roughness: 0.9
+  },
+
+  water: {
+    kind: "paint",
+    hex: "#2F4746",                // dark green-grey; reflections do most of the work
+    roughness: 0.06
   },
 
   walnut_black: {
@@ -163,16 +196,27 @@ window.MaterialLibrary = (function () {
 
     switch (d.kind) {
       case "glass": {
+        // Refraction instead of plain transparency: the view through the glass
+        // is tinted by the albedo colour, and Fresnel decides how much of each
+        // pixel is reflection vs. what's behind. The refraction source (sky or
+        // the scene) is set in app.js by the Fast / Accurate toggle.
         m.albedoColor = C3(d.tint);
         m.metallic = 0; m.roughness = d.roughness;
-        m.indexOfRefraction = d.ior;
-        m.alpha = d.alpha;
-        m.transparencyMode = BABYLON.PBRMaterial.PBRMATERIAL_ALPHABLEND;
-        m.useRadianceOverAlpha = true;   // reflections stay strong where glass is clear
-        m.useSpecularOverAlpha = true;   // sun glare / highlights stay bright
+        const ss = m.subSurface;
+        ss.isRefractionEnabled = true;
+        ss.refractionIntensity = 1;
+        ss.indexOfRefraction = d.ior;        // also sets how reflective the surface is
+        ss.volumeIndexOfRefraction = 1.0;    // thin pane: the view through isn't bent
+        ss.useAlbedoToTintRefraction = true;
+        ss.minimumThickness = 0; ss.maxThickness = 0;
+        if (d.coating) {
+          m.clearCoat.isEnabled = true;
+          m.clearCoat.intensity = d.coating;
+          m.clearCoat.roughness = 0;
+          m.clearCoat.indexOfRefraction = d.coatingIor || 1.9;
+        }
         m.environmentIntensity = 1.15;
         m.backFaceCulling = true;
-        m.forceDepthWrite = false;
         break;
       }
       case "metal": {
@@ -196,7 +240,8 @@ window.MaterialLibrary = (function () {
         break;
       }
       case "paint": {
-        m.albedoColor = C3(d.color);
+        m.albedoColor = d.hex ? BABYLON.Color3.FromHexString(d.hex).toLinearSpace() : C3(d.color);
+        m._fill = d.fill || 0;
         m.roughness = d.roughness;
         m.metallic = 0;
         break;

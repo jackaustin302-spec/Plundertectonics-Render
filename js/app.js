@@ -76,6 +76,22 @@
   const ledMeshes = byMat("led_red");
   const opaque = meshes.filter((m) => !glassMeshes.includes(m));
 
+  // ── Even fill light for painted surfaces ──────────────────────────────────
+  // Undersides are lit only by the sky image, whose lower half is brown ground,
+  // so they turn brown. A neutral light from above and below, limited to the
+  // meshes of that material, keeps top and bottom faces the same colour.
+  const fills = [];
+  for (const mat of Object.values(library)) {
+    if (!mat._fill) continue;
+    const f = new BABYLON.HemisphericLight("fill_" + mat.name, new BABYLON.Vector3(0, 1, 0), scene);
+    f.diffuse = new BABYLON.Color3(1, 1, 1);
+    f.groundColor = new BABYLON.Color3(1, 1, 1);   // same from below as from above
+    f.specular = BABYLON.Color3.Black();
+    f.includedOnlyMeshes = byMat(mat.name);
+    f._base = mat._fill;
+    fills.push(f);
+  }
+
   // ── Bounds ────────────────────────────────────────────────────────────────
   function boundsOf(list) {
     let min = new BABYLON.Vector3(Infinity, Infinity, Infinity), max = min.scale(-1);
@@ -103,7 +119,11 @@
   shadows.bias = 0.0015;
   shadows.normalBias = 0.015;
   shadows.depthClamp = true;
-  for (const m of opaque) { if (!ledMeshes.includes(m)) shadows.addShadowCaster(m, false); m.receiveShadows = true; }
+  // City ground (roads, lots, park, water…) only receives shadows: it's flat,
+  // so casting would cost a lot for nothing. Context buildings do cast.
+  const noCast = (m) => ledMeshes.includes(m) ||
+    (m.name.startsWith("S|context::") && !/::(buildings|temple|lamps)/.test(m.name));
+  for (const m of opaque) { if (!noCast(m)) shadows.addShadowCaster(m, false); m.receiveShadows = true; }
   for (const m of glassMeshes) m.receiveShadows = true;
 
   // ── Cameras ───────────────────────────────────────────────────────────────
@@ -164,6 +184,37 @@
   glow.intensity = 0.7;
   for (const m of ledMeshes) glow.addIncludedOnlyMesh(m);
 
+  // ── Glass refraction: what is seen THROUGH the glass ──────────────────────
+  // Fast:     the glass looks through to the sky image (no extra cost).
+  // Accurate: the opaque scene is drawn into a texture the glass looks through.
+  //           It re-renders only when the view or lighting changes, so a still
+  //           view (e.g. one being exported) costs almost nothing.
+  const refractRT = new BABYLON.RenderTargetTexture("glassRefraction", 1024, scene, true, undefined,
+    BABYLON.Constants.TEXTURETYPE_HALF_FLOAT);
+  refractRT.renderList = [sky, ...opaque];          // glass itself is left out
+  refractRT.ignoreCameraViewport = true;
+  refractRT.gammaSpace = false;
+  refractRT.lodGenerationScale = 1; refractRT.lodGenerationOffset = -4;
+  refractRT.clearColor = scene.clearColor.clone();
+  refractRT.refreshRate = BABYLON.RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+  let glassAccurate = false;
+  const refreshGlass = () => refractRT.resetRefreshCounter();
+  const lastView = new BABYLON.Matrix(), lastProj = new BABYLON.Matrix();
+  scene.onBeforeRenderObservable.add(() => {
+    if (!glassAccurate || !scene.activeCamera) return;
+    const vm = scene.activeCamera.getViewMatrix(), pm = scene.activeCamera.getProjectionMatrix();
+    if (!vm.equals(lastView) || !pm.equals(lastProj)) { lastView.copyFrom(vm); lastProj.copyFrom(pm); refreshGlass(); }
+  });
+  function setGlassRefraction(mode) {
+    const g = library["glass_green"];
+    glassAccurate = mode === "accurate";
+    const i = scene.customRenderTargets.indexOf(refractRT);
+    if (glassAccurate && i < 0) scene.customRenderTargets.push(refractRT);
+    if (!glassAccurate && i >= 0) scene.customRenderTargets.splice(i, 1);
+    if (g) g.subSurface.refractionTexture = glassAccurate ? refractRT : scene.environmentTexture;
+    if (glassAccurate) refreshGlass();
+  }
+
   // ── Glass reflections of the scene (rendered once, box-projected) ─────────
   const probe = new BABYLON.ReflectionProbe("probe", 512, scene, true, true);
   probe.position = new BABYLON.Vector3(bldg.center.x, bldg.min.y + Math.min(30, bldg.size.y * 0.25), bldg.center.z);
@@ -172,7 +223,9 @@
   probe.cubeTexture.boundingBoxSize = site.size.scale(1.05);
   probe.cubeTexture.boundingBoxPosition = site.center;
   const glassMat = library["glass_green"];
-  const refreshProbe = (() => { let t; return () => { clearTimeout(t); t = setTimeout(() => probe.cubeTexture.resetRefreshCounter(), 250); }; })();
+  // Lighting changes (sun, LEDs, shadows) refresh both the reflections and,
+  // straight away, the accurate glass refraction.
+  const refreshProbe = (() => { let t; return () => { refreshGlass(); clearTimeout(t); t = setTimeout(() => probe.cubeTexture.resetRefreshCounter(), 250); }; })();
   function setProbe(on) { if (glassMat) glassMat.reflectionTexture = on ? probe.cubeTexture : null; if (on) refreshProbe(); }
 
   // ── Sun path ──────────────────────────────────────────────────────────────
@@ -216,7 +269,9 @@
     sun.intensity = 3.2 * k;
     const warm = Math.max(0, Math.min(1, p.elevation / 25));
     sun.diffuse = new BABYLON.Color3(1, 0.78 + 0.2 * warm, 0.6 + 0.35 * warm);
-    scene.environmentIntensity = 0.12 + 0.73 * Math.max(0, Math.min(1, (p.elevation + 4) / 20));
+    const skyK = Math.max(0, Math.min(1, (p.elevation + 4) / 20));
+    scene.environmentIntensity = 0.12 + 0.73 * skyK;
+    fills.forEach((f) => { f.intensity = f._base * (0.15 + 0.85 * skyK); });   // fill dims at dusk with the sky
     sunMarker.position = bldg.center.add(toSun.scale(pathRadius));
     const hh = Math.floor(mins / 60), mm = String(mins % 60).padStart(2, "0");
     $("sunTimeLabel").textContent = `${hh}:${mm}`;
@@ -300,10 +355,16 @@
   $("shadowToggle").addEventListener("change", (e) => { sun.shadowEnabled = e.target.checked; refreshProbe(); });
   $("aoToggle").addEventListener("change", (e) => { if (ssao) ssao.totalStrength = (e.target.checked && !isOrtho) ? 1.1 : 0; });
   $("probeToggle").addEventListener("change", (e) => setProbe(e.target.checked));
+  document.querySelectorAll("[data-glass]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-glass]").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    setGlassRefraction(b.dataset.glass);
+  }));
 
   buildSunPath($("sunDate").value);
   updateSun();
   setProbe(true);
+  setGlassRefraction("fast");
   views.perspective();
 
   // ── Status ────────────────────────────────────────────────────────────────
