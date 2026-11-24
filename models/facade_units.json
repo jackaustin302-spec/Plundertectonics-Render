@@ -1,0 +1,41 @@
+{
+ "defs": {
+  "FacadeUnit_4.0": {
+   "parts": [
+    "I|FacadeUnit_4.0|Layer 06::X mullion", 
+    "I|FacadeUnit_4.0|Layer 06::glass::171.90", 
+    "I|FacadeUnit_4.0|Layer 06::glass::157.17", 
+    "I|FacadeUnit_4.0|Layer 06::glass::Convex", 
+    "I|FacadeUnit_4.0|Layer 06::Z mullions", 
+    "I|FacadeUnit_4.0|Layer 06::glass::143.94", 
+    "I|FacadeUnit_4.0|Layer 06::glass::36.06", 
+    "I|FacadeUnit_4.0|Layer 06::led", 
+    "I|FacadeUnit_4.0|Layer 06::Y mullions", 
+    "I|FacadeUnit_4.0|Layer 06::glass::8.10", 
+    "I|FacadeUnit_4.0|Layer 06::glass::22.56"
+   ], 
+   "start": 7672, 
+   "count": 676
+  }, 
+  "FacadeUnit_3.5": {
+   "parts": [
+    "I|FacadeUnit_3.5|Layer 06::glass::171.90", 
+    "I|FacadeUnit_3.5|Layer 06::glass::157.17", 
+    "I|FacadeUnit_3.5|Layer 06::X mullion", 
+    "I|FacadeUnit_3.5|Layer 06::glass::Convex", 
+    "I|FacadeUnit_3.5|Layer 06::Z mullions", 
+    "I|FacadeUnit_3.5|Layer 06::glass::143.94", 
+    "I|FacadeUnit_3.5|Layer 06::glass::36.06", 
+    "I|FacadeUnit_3.5|Layer 06::led", 
+    "I|FacadeUnit_3.5|Layer 06::Y mullions", 
+    "I|FacadeUnit_3.5|Layer 06::glass::8.10", 
+    "I|FacadeUnit_3.5|Layer 06::glass::22.56"
+   ], 
+   "start": 0, 
+   "count": 7672
+  }
+ }, 
+ "glb": "facade_units.glb", 
+ "bin": "facade_units.bin", 
+ "part": "facade_units"
+}

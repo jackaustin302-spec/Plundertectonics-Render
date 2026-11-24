@@ -1,0 +1,700 @@
+{
+ "defs": {
+  "DG_Beam_L28": {
+   "parts": [
+    "I|DG_Beam_L28|Dougong Trellis::Beams"
+   ], 
+   "start": 1812, 
+   "count": 16
+  }, 
+  "DG_Beam_L29": {
+   "parts": [
+    "I|DG_Beam_L29|Dougong Trellis::Beams"
+   ], 
+   "start": 1828, 
+   "count": 13
+  }, 
+  "DG_Col_H2.75": {
+   "parts": [
+    "I|DG_Col_H2.75|Dougong Trellis::Columns"
+   ], 
+   "start": 2270, 
+   "count": 6
+  }, 
+  "DG_Beam_L22": {
+   "parts": [
+    "I|DG_Beam_L22|Dougong Trellis::Beams"
+   ], 
+   "start": 1726, 
+   "count": 20
+  }, 
+  "DG_Beam_L23": {
+   "parts": [
+    "I|DG_Beam_L23|Dougong Trellis::Beams"
+   ], 
+   "start": 1746, 
+   "count": 19
+  }, 
+  "DG_Arm_L30": {
+   "parts": [
+    "I|DG_Arm_L30|Dougong Trellis::Arms"
+   ], 
+   "start": 1590, 
+   "count": 3
+  }, 
+  "DG_Arm_L20": {
+   "parts": [
+    "I|DG_Arm_L20|Dougong Trellis::Arms"
+   ], 
+   "start": 1540, 
+   "count": 8
+  }, 
+  "DG_Arm_L10": {
+   "parts": [
+    "I|DG_Arm_L10|Dougong Trellis::Arms"
+   ], 
+   "start": 904, 
+   "count": 139
+  }, 
+  "DG_Beam_L20": {
+   "parts": [
+    "I|DG_Beam_L20|Dougong Trellis::Beams"
+   ], 
+   "start": 1706, 
+   "count": 10
+  }, 
+  "DG_Beam_L21": {
+   "parts": [
+    "I|DG_Beam_L21|Dougong Trellis::Beams"
+   ], 
+   "start": 1716, 
+   "count": 10
+  }, 
+  "DG_Beam_L24": {
+   "parts": [
+    "I|DG_Beam_L24|Dougong Trellis::Beams"
+   ], 
+   "start": 1765, 
+   "count": 17
+  }, 
+  "DG_Beam_L25": {
+   "parts": [
+    "I|DG_Beam_L25|Dougong Trellis::Beams"
+   ], 
+   "start": 1782, 
+   "count": 6
+  }, 
+  "DG_Beam_L26": {
+   "parts": [
+    "I|DG_Beam_L26|Dougong Trellis::Beams"
+   ], 
+   "start": 1788, 
+   "count": 9
+  }, 
+  "DG_Beam_L27": {
+   "parts": [
+    "I|DG_Beam_L27|Dougong Trellis::Beams"
+   ], 
+   "start": 1797, 
+   "count": 15
+  }, 
+  "DG_Arm_L24": {
+   "parts": [
+    "I|DG_Arm_L24|Dougong Trellis::Arms"
+   ], 
+   "start": 1569, 
+   "count": 4
+  }, 
+  "DG_Arm_L14": {
+   "parts": [
+    "I|DG_Arm_L14|Dougong Trellis::Arms"
+   ], 
+   "start": 1362, 
+   "count": 63
+  }, 
+  "DG_Arm_L04": {
+   "parts": [
+    "I|DG_Arm_L04|Dougong Trellis::Arms"
+   ], 
+   "start": 80, 
+   "count": 50
+  }, 
+  "DG_Ang_L17": {
+   "parts": [
+    "I|DG_Ang_L17|Dougong Trellis::Ang"
+   ], 
+   "start": 25, 
+   "count": 1
+  }, 
+  "DG_Ang_L18": {
+   "parts": [
+    "I|DG_Ang_L18|Dougong Trellis::Ang"
+   ], 
+   "start": 26, 
+   "count": 5
+  }, 
+  "DG_Beam_L58": {
+   "parts": [
+    "I|DG_Beam_L58|Dougong Trellis::Beams"
+   ], 
+   "start": 1961, 
+   "count": 1
+  }, 
+  "DG_Beam_L59": {
+   "parts": [
+    "I|DG_Beam_L59|Dougong Trellis::Beams"
+   ], 
+   "start": 1962, 
+   "count": 1
+  }, 
+  "DG_Beam_L52": {
+   "parts": [
+    "I|DG_Beam_L52|Dougong Trellis::Beams"
+   ], 
+   "start": 1954, 
+   "count": 1
+  }, 
+  "DG_Beam_L53": {
+   "parts": [
+    "I|DG_Beam_L53|Dougong Trellis::Beams"
+   ], 
+   "start": 1955, 
+   "count": 3
+  }, 
+  "DG_Beam_L50": {
+   "parts": [
+    "I|DG_Beam_L50|Dougong Trellis::Beams"
+   ], 
+   "start": 1953, 
+   "count": 1
+  }, 
+  "DG_Arm_L23": {
+   "parts": [
+    "I|DG_Arm_L23|Dougong Trellis::Arms"
+   ], 
+   "start": 1565, 
+   "count": 4
+  }, 
+  "DG_Arm_L13": {
+   "parts": [
+    "I|DG_Arm_L13|Dougong Trellis::Arms"
+   ], 
+   "start": 1266, 
+   "count": 96
+  }, 
+  "DG_Arm_L03": {
+   "parts": [
+    "I|DG_Arm_L03|Dougong Trellis::Arms"
+   ], 
+   "start": 47, 
+   "count": 33
+  }, 
+  "DG_Beam_L54": {
+   "parts": [
+    "I|DG_Beam_L54|Dougong Trellis::Beams"
+   ], 
+   "start": 1958, 
+   "count": 1
+  }, 
+  "DG_Beam_L56": {
+   "parts": [
+    "I|DG_Beam_L56|Dougong Trellis::Beams"
+   ], 
+   "start": 1959, 
+   "count": 1
+  }, 
+  "DG_Beam_L57": {
+   "parts": [
+    "I|DG_Beam_L57|Dougong Trellis::Beams"
+   ], 
+   "start": 1960, 
+   "count": 1
+  }, 
+  "DG_Col_H3.75": {
+   "parts": [
+    "I|DG_Col_H3.75|Dougong Trellis::Columns"
+   ], 
+   "start": 2339, 
+   "count": 26
+  }, 
+  "DG_Col_H3.25": {
+   "parts": [
+    "I|DG_Col_H3.25|Dougong Trellis::Columns"
+   ], 
+   "start": 2295, 
+   "count": 23
+  }, 
+  "DG_Beam_L18": {
+   "parts": [
+    "I|DG_Beam_L18|Dougong Trellis::Beams"
+   ], 
+   "start": 1683, 
+   "count": 12
+  }, 
+  "DG_Beam_L19": {
+   "parts": [
+    "I|DG_Beam_L19|Dougong Trellis::Beams"
+   ], 
+   "start": 1695, 
+   "count": 11
+  }, 
+  "DG_Beam_L12": {
+   "parts": [
+    "I|DG_Beam_L12|Dougong Trellis::Beams"
+   ], 
+   "start": 1597, 
+   "count": 10
+  }, 
+  "DG_Beam_L13": {
+   "parts": [
+    "I|DG_Beam_L13|Dougong Trellis::Beams"
+   ], 
+   "start": 1607, 
+   "count": 11
+  }, 
+  "DG_Arm_L27": {
+   "parts": [
+    "I|DG_Arm_L27|Dougong Trellis::Arms"
+   ], 
+   "start": 1580, 
+   "count": 6
+  }, 
+  "DG_Arm_L17": {
+   "parts": [
+    "I|DG_Arm_L17|Dougong Trellis::Arms"
+   ], 
+   "start": 1495, 
+   "count": 20
+  }, 
+  "DG_Arm_L07": {
+   "parts": [
+    "I|DG_Arm_L07|Dougong Trellis::Arms"
+   ], 
+   "start": 373, 
+   "count": 177
+  }, 
+  "DG_Beam_L11": {
+   "parts": [
+    "I|DG_Beam_L11|Dougong Trellis::Beams"
+   ], 
+   "start": 1596, 
+   "count": 1
+  }, 
+  "DG_Beam_L14": {
+   "parts": [
+    "I|DG_Beam_L14|Dougong Trellis::Beams"
+   ], 
+   "start": 1618, 
+   "count": 17
+  }, 
+  "DG_Beam_L15": {
+   "parts": [
+    "I|DG_Beam_L15|Dougong Trellis::Beams"
+   ], 
+   "start": 1635, 
+   "count": 6
+  }, 
+  "DG_Beam_L16": {
+   "parts": [
+    "I|DG_Beam_L16|Dougong Trellis::Beams"
+   ], 
+   "start": 1641, 
+   "count": 21
+  }, 
+  "DG_Beam_L17": {
+   "parts": [
+    "I|DG_Beam_L17|Dougong Trellis::Beams"
+   ], 
+   "start": 1662, 
+   "count": 21
+  }, 
+  "DG_Beam_L48": {
+   "parts": [
+    "I|DG_Beam_L48|Dougong Trellis::Beams"
+   ], 
+   "start": 1951, 
+   "count": 1
+  }, 
+  "DG_Beam_L49": {
+   "parts": [
+    "I|DG_Beam_L49|Dougong Trellis::Beams"
+   ], 
+   "start": 1952, 
+   "count": 1
+  }, 
+  "DG_Beam_L42": {
+   "parts": [
+    "I|DG_Beam_L42|Dougong Trellis::Beams"
+   ], 
+   "start": 1939, 
+   "count": 3
+  }, 
+  "DG_Beam_L43": {
+   "parts": [
+    "I|DG_Beam_L43|Dougong Trellis::Beams"
+   ], 
+   "start": 1942, 
+   "count": 1
+  }, 
+  "DG_Beam_L40": {
+   "parts": [
+    "I|DG_Beam_L40|Dougong Trellis::Beams"
+   ], 
+   "start": 1934, 
+   "count": 4
+  }, 
+  "DG_Arm_L22": {
+   "parts": [
+    "I|DG_Arm_L22|Dougong Trellis::Arms"
+   ], 
+   "start": 1558, 
+   "count": 7
+  }, 
+  "DG_Arm_L12": {
+   "parts": [
+    "I|DG_Arm_L12|Dougong Trellis::Arms"
+   ], 
+   "start": 1162, 
+   "count": 104
+  }, 
+  "DG_Arm_L02": {
+   "parts": [
+    "I|DG_Arm_L02|Dougong Trellis::Arms"
+   ], 
+   "start": 36, 
+   "count": 11
+  }, 
+  "DG_Beam_L41": {
+   "parts": [
+    "I|DG_Beam_L41|Dougong Trellis::Beams"
+   ], 
+   "start": 1938, 
+   "count": 1
+  }, 
+  "DG_Beam_L44": {
+   "parts": [
+    "I|DG_Beam_L44|Dougong Trellis::Beams"
+   ], 
+   "start": 1943, 
+   "count": 1
+  }, 
+  "DG_Beam_L45": {
+   "parts": [
+    "I|DG_Beam_L45|Dougong Trellis::Beams"
+   ], 
+   "start": 1944, 
+   "count": 5
+  }, 
+  "DG_Beam_L47": {
+   "parts": [
+    "I|DG_Beam_L47|Dougong Trellis::Beams"
+   ], 
+   "start": 1949, 
+   "count": 2
+  }, 
+  "DG_Beam_L08": {
+   "parts": [
+    "I|DG_Beam_L08|Dougong Trellis::Beams"
+   ], 
+   "start": 1594, 
+   "count": 2
+  }, 
+  "DG_Arm_L26": {
+   "parts": [
+    "I|DG_Arm_L26|Dougong Trellis::Arms"
+   ], 
+   "start": 1576, 
+   "count": 4
+  }, 
+  "DG_Arm_L16": {
+   "parts": [
+    "I|DG_Arm_L16|Dougong Trellis::Arms"
+   ], 
+   "start": 1467, 
+   "count": 28
+  }, 
+  "DG_Arm_L06": {
+   "parts": [
+    "I|DG_Arm_L06|Dougong Trellis::Arms"
+   ], 
+   "start": 230, 
+   "count": 143
+  }, 
+  "DG_Beam_L38": {
+   "parts": [
+    "I|DG_Beam_L38|Dougong Trellis::Beams"
+   ], 
+   "start": 1931, 
+   "count": 1
+  }, 
+  "DG_Beam_L39": {
+   "parts": [
+    "I|DG_Beam_L39|Dougong Trellis::Beams"
+   ], 
+   "start": 1932, 
+   "count": 2
+  }, 
+  "DG_Beam_L32": {
+   "parts": [
+    "I|DG_Beam_L32|Dougong Trellis::Beams"
+   ], 
+   "start": 1881, 
+   "count": 15
+  }, 
+  "DG_Beam_L33": {
+   "parts": [
+    "I|DG_Beam_L33|Dougong Trellis::Beams"
+   ], 
+   "start": 1896, 
+   "count": 12
+  }, 
+  "DG_Arm_L31": {
+   "parts": [
+    "I|DG_Arm_L31|Dougong Trellis::Arms"
+   ], 
+   "start": 1593, 
+   "count": 1
+  }, 
+  "DG_Arm_L21": {
+   "parts": [
+    "I|DG_Arm_L21|Dougong Trellis::Arms"
+   ], 
+   "start": 1548, 
+   "count": 10
+  }, 
+  "DG_Arm_L11": {
+   "parts": [
+    "I|DG_Arm_L11|Dougong Trellis::Arms"
+   ], 
+   "start": 1043, 
+   "count": 119
+  }, 
+  "DG_Beam_L30": {
+   "parts": [
+    "I|DG_Beam_L30|Dougong Trellis::Beams"
+   ], 
+   "start": 1841, 
+   "count": 18
+  }, 
+  "DG_Beam_L31": {
+   "parts": [
+    "I|DG_Beam_L31|Dougong Trellis::Beams"
+   ], 
+   "start": 1859, 
+   "count": 22
+  }, 
+  "DG_Beam_L34": {
+   "parts": [
+    "I|DG_Beam_L34|Dougong Trellis::Beams"
+   ], 
+   "start": 1908, 
+   "count": 6
+  }, 
+  "DG_Beam_L35": {
+   "parts": [
+    "I|DG_Beam_L35|Dougong Trellis::Beams"
+   ], 
+   "start": 1914, 
+   "count": 5
+  }, 
+  "DG_Beam_L36": {
+   "parts": [
+    "I|DG_Beam_L36|Dougong Trellis::Beams"
+   ], 
+   "start": 1919, 
+   "count": 8
+  }, 
+  "DG_Beam_L37": {
+   "parts": [
+    "I|DG_Beam_L37|Dougong Trellis::Beams"
+   ], 
+   "start": 1927, 
+   "count": 4
+  }, 
+  "DG_Arm_L25": {
+   "parts": [
+    "I|DG_Arm_L25|Dougong Trellis::Arms"
+   ], 
+   "start": 1573, 
+   "count": 3
+  }, 
+  "DG_Arm_L15": {
+   "parts": [
+    "I|DG_Arm_L15|Dougong Trellis::Arms"
+   ], 
+   "start": 1425, 
+   "count": 42
+  }, 
+  "DG_Arm_L05": {
+   "parts": [
+    "I|DG_Arm_L05|Dougong Trellis::Arms"
+   ], 
+   "start": 130, 
+   "count": 100
+  }, 
+  "DG_Ang_L19": {
+   "parts": [
+    "I|DG_Ang_L19|Dougong Trellis::Ang"
+   ], 
+   "start": 31, 
+   "count": 1
+  }, 
+  "DG_Ang_L12": {
+   "parts": [
+    "I|DG_Ang_L12|Dougong Trellis::Ang"
+   ], 
+   "start": 7, 
+   "count": 13
+  }, 
+  "DG_Arm_L29": {
+   "parts": [
+    "I|DG_Arm_L29|Dougong Trellis::Arms"
+   ], 
+   "start": 1589, 
+   "count": 1
+  }, 
+  "DG_Arm_L19": {
+   "parts": [
+    "I|DG_Arm_L19|Dougong Trellis::Arms"
+   ], 
+   "start": 1529, 
+   "count": 11
+  }, 
+  "DG_Arm_L09": {
+   "parts": [
+    "I|DG_Arm_L09|Dougong Trellis::Arms"
+   ], 
+   "start": 735, 
+   "count": 169
+  }, 
+  "DG_Col_H4.00": {
+   "parts": [
+    "I|DG_Col_H4.00|Dougong Trellis::Columns"
+   ], 
+   "start": 2365, 
+   "count": 20
+  }, 
+  "DG_Col_H4.50": {
+   "parts": [
+    "I|DG_Col_H4.50|Dougong Trellis::Columns"
+   ], 
+   "start": 2405, 
+   "count": 13
+  }, 
+  "DG_Ang_L21": {
+   "parts": [
+    "I|DG_Ang_L21|Dougong Trellis::Ang"
+   ], 
+   "start": 32, 
+   "count": 3
+  }, 
+  "DG_Ang_L11": {
+   "parts": [
+    "I|DG_Ang_L11|Dougong Trellis::Ang"
+   ], 
+   "start": 0, 
+   "count": 7
+  }, 
+  "DG_Arm_L28": {
+   "parts": [
+    "I|DG_Arm_L28|Dougong Trellis::Arms"
+   ], 
+   "start": 1586, 
+   "count": 3
+  }, 
+  "DG_Arm_L18": {
+   "parts": [
+    "I|DG_Arm_L18|Dougong Trellis::Arms"
+   ], 
+   "start": 1515, 
+   "count": 14
+  }, 
+  "DG_Arm_L08": {
+   "parts": [
+    "I|DG_Arm_L08|Dougong Trellis::Arms"
+   ], 
+   "start": 550, 
+   "count": 185
+  }, 
+  "DG_Ang_L15": {
+   "parts": [
+    "I|DG_Ang_L15|Dougong Trellis::Ang"
+   ], 
+   "start": 23, 
+   "count": 2
+  }, 
+  "DG_Col_H2.50": {
+   "parts": [
+    "I|DG_Col_H2.50|Dougong Trellis::Columns"
+   ], 
+   "start": 2269, 
+   "count": 1
+  }, 
+  "DG_Col_H5.00": {
+   "parts": [
+    "I|DG_Col_H5.00|Dougong Trellis::Columns"
+   ], 
+   "start": 2435, 
+   "count": 2
+  }, 
+  "DG_Col_H4.25": {
+   "parts": [
+    "I|DG_Col_H4.25|Dougong Trellis::Columns"
+   ], 
+   "start": 2385, 
+   "count": 20
+  }, 
+  "DG_Col_H4.75": {
+   "parts": [
+    "I|DG_Col_H4.75|Dougong Trellis::Columns"
+   ], 
+   "start": 2418, 
+   "count": 17
+  }, 
+  "DG_Cap": {
+   "parts": [
+    "I|DG_Cap|Dougong Trellis::Cap Blocks"
+   ], 
+   "start": 1964, 
+   "count": 305
+  }, 
+  "DG_Ang_L24": {
+   "parts": [
+    "I|DG_Ang_L24|Dougong Trellis::Ang"
+   ], 
+   "start": 35, 
+   "count": 1
+  }, 
+  "DG_Ang_L14": {
+   "parts": [
+    "I|DG_Ang_L14|Dougong Trellis::Ang"
+   ], 
+   "start": 20, 
+   "count": 3
+  }, 
+  "DG_Beam_L61": {
+   "parts": [
+    "I|DG_Beam_L61|Dougong Trellis::Beams"
+   ], 
+   "start": 1963, 
+   "count": 1
+  }, 
+  "DG_Col_H3.50": {
+   "parts": [
+    "I|DG_Col_H3.50|Dougong Trellis::Columns"
+   ], 
+   "start": 2318, 
+   "count": 21
+  }, 
+  "DG_Col_H3.00": {
+   "parts": [
+    "I|DG_Col_H3.00|Dougong Trellis::Columns"
+   ], 
+   "start": 2276, 
+   "count": 19
+  }
+ }, 
+ "glb": "trellis.glb", 
+ "bin": "trellis.bin", 
+ "part": "trellis"
+}

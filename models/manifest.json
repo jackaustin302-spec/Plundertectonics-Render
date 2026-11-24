@@ -1,0 +1,17 @@
+{
+ "offset_rhino": [
+  -45.0, 
+  414.0, 
+  0.0
+ ], 
+ "parts": [
+  "site", 
+  "columns", 
+  "trellis", 
+  "facade_units", 
+  "facade_overhangs", 
+  "facade_railings"
+ ], 
+ "axes": "+X east, +Y up, -Z north", 
+ "version": 1794870861
+}

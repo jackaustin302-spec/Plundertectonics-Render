@@ -1,0 +1,85 @@
+{
+ "defs": {
+  "FacadeOverhang_0.80": {
+   "parts": [
+    "I|FacadeOverhang_0.80|Layer 06::glass::171.90", 
+    "I|FacadeOverhang_0.80|Layer 06::glass::157.17", 
+    "I|FacadeOverhang_0.80|Layer 06::glass::Convex", 
+    "I|FacadeOverhang_0.80|Layer 06::glass::143.94", 
+    "I|FacadeOverhang_0.80|Layer 06::glass::36.06", 
+    "I|FacadeOverhang_0.80|Layer 06::glass::8.10", 
+    "I|FacadeOverhang_0.80|Layer 06::glass::22.56"
+   ], 
+   "start": 229, 
+   "count": 115
+  }, 
+  "FacadeOverhang_2.05": {
+   "parts": [
+    "I|FacadeOverhang_2.05|Layer 06::glass::171.90", 
+    "I|FacadeOverhang_2.05|Layer 06::glass::157.17", 
+    "I|FacadeOverhang_2.05|Layer 06::glass::Convex", 
+    "I|FacadeOverhang_2.05|Layer 06::glass::143.94", 
+    "I|FacadeOverhang_2.05|Layer 06::glass::36.06", 
+    "I|FacadeOverhang_2.05|Layer 06::glass::8.10", 
+    "I|FacadeOverhang_2.05|Layer 06::glass::22.56"
+   ], 
+   "start": 458, 
+   "count": 115
+  }, 
+  "FacadeOverhang_1.55": {
+   "parts": [
+    "I|FacadeOverhang_1.55|Layer 06::glass::171.90", 
+    "I|FacadeOverhang_1.55|Layer 06::glass::157.17", 
+    "I|FacadeOverhang_1.55|Layer 06::glass::Convex", 
+    "I|FacadeOverhang_1.55|Layer 06::glass::143.94", 
+    "I|FacadeOverhang_1.55|Layer 06::glass::36.06", 
+    "I|FacadeOverhang_1.55|Layer 06::glass::8.10", 
+    "I|FacadeOverhang_1.55|Layer 06::glass::22.56"
+   ], 
+   "start": 344, 
+   "count": 114
+  }, 
+  "FacadeOverhang_2.30": {
+   "parts": [
+    "I|FacadeOverhang_2.30|Layer 06::glass::171.90", 
+    "I|FacadeOverhang_2.30|Layer 06::glass::157.17", 
+    "I|FacadeOverhang_2.30|Layer 06::glass::Convex", 
+    "I|FacadeOverhang_2.30|Layer 06::glass::143.94", 
+    "I|FacadeOverhang_2.30|Layer 06::glass::36.06", 
+    "I|FacadeOverhang_2.30|Layer 06::glass::8.10", 
+    "I|FacadeOverhang_2.30|Layer 06::glass::22.56"
+   ], 
+   "start": 573, 
+   "count": 115
+  }, 
+  "FacadeOverhang_0.55": {
+   "parts": [
+    "I|FacadeOverhang_0.55|Layer 06::glass::171.90", 
+    "I|FacadeOverhang_0.55|Layer 06::glass::157.17", 
+    "I|FacadeOverhang_0.55|Layer 06::glass::Convex", 
+    "I|FacadeOverhang_0.55|Layer 06::glass::143.94", 
+    "I|FacadeOverhang_0.55|Layer 06::glass::36.06", 
+    "I|FacadeOverhang_0.55|Layer 06::glass::8.10", 
+    "I|FacadeOverhang_0.55|Layer 06::glass::22.56"
+   ], 
+   "start": 115, 
+   "count": 114
+  }, 
+  "FacadeOverhang_0.30": {
+   "parts": [
+    "I|FacadeOverhang_0.30|Layer 06::glass::171.90", 
+    "I|FacadeOverhang_0.30|Layer 06::glass::157.17", 
+    "I|FacadeOverhang_0.30|Layer 06::glass::Convex", 
+    "I|FacadeOverhang_0.30|Layer 06::glass::143.94", 
+    "I|FacadeOverhang_0.30|Layer 06::glass::36.06", 
+    "I|FacadeOverhang_0.30|Layer 06::glass::8.10", 
+    "I|FacadeOverhang_0.30|Layer 06::glass::22.56"
+   ], 
+   "start": 0, 
+   "count": 115
+  }
+ }, 
+ "glb": "facade_overhangs.glb", 
+ "bin": "facade_overhangs.bin", 
+ "part": "facade_overhangs"
+}

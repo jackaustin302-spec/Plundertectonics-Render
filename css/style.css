@@ -1,0 +1,35 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: "Helvetica Neue", Arial, sans-serif; }
+#renderCanvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+
+#loading {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #15171a; color: #d9dcd6; z-index: 10; transition: opacity .6s;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+.loading-title { font-size: 22px; letter-spacing: .25em; text-transform: uppercase; margin-bottom: 12px; }
+#loadingText { font-size: 13px; opacity: .7; }
+
+#panel {
+  position: fixed; top: 12px; right: 12px; width: 250px; max-height: calc(100% - 24px); overflow-y: auto;
+  background: rgba(20, 22, 24, .82); color: #e4e6e1; border-radius: 6px; padding: 12px 14px;
+  font-size: 12px; backdrop-filter: blur(6px); box-shadow: 0 4px 20px rgba(0,0,0,.35);
+}
+#panel h1 { font-size: 13px; letter-spacing: .2em; text-transform: uppercase; margin: 0 0 10px; font-weight: 600; }
+#panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; opacity: .65; margin: 0 0 8px; font-weight: 600; }
+#panel section { border-top: 1px solid rgba(255,255,255,.1); padding: 10px 0 6px; }
+#panel .label { margin: 8px 0 4px; opacity: .7; }
+.btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.btn-grid.four { grid-template-columns: repeat(4, 1fr); }
+#panel button {
+  background: rgba(255,255,255,.07); color: inherit; border: 1px solid rgba(255,255,255,.12); border-radius: 4px;
+  padding: 5px 2px; font-size: 11px; cursor: pointer;
+}
+#panel button:hover { background: rgba(255,255,255,.16); }
+#panel button.active { background: #c9d6c3; color: #111; border-color: #c9d6c3; }
+#panel label { display: block; margin: 6px 0; }
+#panel label input[type=range] { width: 100%; }
+#panel label input[type=date] { width: 100%; box-sizing: border-box; background: #2a2d30; color: #eee; border: 1px solid #444; border-radius: 3px; padding: 3px; }
+#panel label.check { display: flex; align-items: center; gap: 6px; }
+.readout { font-variant-numeric: tabular-nums; opacity: .75; margin: 4px 0; }
+.hint { opacity: .55; margin: 8px 0 0; line-height: 1.4; }
+.small { font-size: 11px; opacity: .6; }

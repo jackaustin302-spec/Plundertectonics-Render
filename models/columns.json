@@ -1,0 +1,63 @@
+{
+ "defs": {
+  "Column_0.40x4.00": {
+   "parts": [
+    "I|Column_0.40x4.00|Layer 06::columns"
+   ], 
+   "start": 1600, 
+   "count": 18
+  }, 
+  "Column_0.35x3.50": {
+   "parts": [
+    "I|Column_0.35x3.50|Layer 06::columns"
+   ], 
+   "start": 0, 
+   "count": 1186
+  }, 
+  "Column_0.40x3.50": {
+   "parts": [
+    "I|Column_0.40x3.50|Layer 06::columns"
+   ], 
+   "start": 1267, 
+   "count": 333
+  }, 
+  "Column_0.60x4.00": {
+   "parts": [
+    "I|Column_0.60x4.00|Layer 06::columns"
+   ], 
+   "start": 2476, 
+   "count": 25
+  }, 
+  "Column_0.50x4.00": {
+   "parts": [
+    "I|Column_0.50x4.00|Layer 06::columns"
+   ], 
+   "start": 2204, 
+   "count": 41
+  }, 
+  "Column_0.35x4.00": {
+   "parts": [
+    "I|Column_0.35x4.00|Layer 06::columns"
+   ], 
+   "start": 1186, 
+   "count": 81
+  }, 
+  "Column_0.60x3.50": {
+   "parts": [
+    "I|Column_0.60x3.50|Layer 06::columns"
+   ], 
+   "start": 2245, 
+   "count": 231
+  }, 
+  "Column_0.50x3.50": {
+   "parts": [
+    "I|Column_0.50x3.50|Layer 06::columns"
+   ], 
+   "start": 1618, 
+   "count": 586
+  }
+ }, 
+ "glb": "columns.glb", 
+ "bin": "columns.bin", 
+ "part": "columns"
+}

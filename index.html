@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plundertectonics — Live Rendering</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+
+  <div id="loading">
+    <div class="loading-title">Plundertectonics</div>
+    <div id="loadingText">Loading engine…</div>
+  </div>
+
+  <aside id="panel">
+    <h1>Plundertectonics</h1>
+
+    <section>
+      <h2>View</h2>
+      <div class="btn-grid">
+        <button data-view="perspective" class="active">Perspective</button>
+        <button data-view="walk">Walk</button>
+        <button data-view="plan">Plan</button>
+      </div>
+      <div class="label">Axonometric</div>
+      <div class="btn-grid four">
+        <button data-view="axon-sw">SW</button>
+        <button data-view="axon-se">SE</button>
+        <button data-view="axon-ne">NE</button>
+        <button data-view="axon-nw">NW</button>
+      </div>
+      <div class="label">Elevation</div>
+      <div class="btn-grid four">
+        <button data-view="elev-s">South</button>
+        <button data-view="elev-e">East</button>
+        <button data-view="elev-n">North</button>
+        <button data-view="elev-w">West</button>
+      </div>
+      <p class="hint" id="viewHint">Drag to orbit · right-drag to pan · scroll to zoom</p>
+    </section>
+
+    <section>
+      <h2>Sun — Yiwu, China</h2>
+      <label>Date <input type="date" id="sunDate"></label>
+      <label>Time <span id="sunTimeLabel"></span>
+        <input type="range" id="sunTime" min="300" max="1260" step="5">
+      </label>
+      <div class="readout" id="sunReadout"></div>
+      <label class="check"><input type="checkbox" id="showSunPath" checked> Show sun path</label>
+    </section>
+
+    <section>
+      <h2>Lighting</h2>
+      <label class="check"><input type="checkbox" id="ledToggle" checked> LED strips on</label>
+      <label>Exposure <input type="range" id="exposure" min="0.4" max="2.0" step="0.05" value="1.0"></label>
+      <label class="check"><input type="checkbox" id="shadowToggle" checked> Shadows</label>
+      <label class="check"><input type="checkbox" id="aoToggle" checked> Ambient occlusion</label>
+      <label class="check"><input type="checkbox" id="probeToggle" checked> Scene reflections in glass</label>
+    </section>
+
+    <section class="small">
+      <div id="stats"></div>
+    </section>
+  </aside>
+
+  <script src="js/procedural.js"></script>
+  <script src="js/materials.js"></script>
+  <script src="js/sun.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

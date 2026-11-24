@@ -1,0 +1,103 @@
+{
+ "defs": {
+  "FacadeRailing_1.01": {
+   "parts": [
+    "I|FacadeRailing_1.01|Layer 06::X mullion", 
+    "I|FacadeRailing_1.01|Layer 06::glass::157.17", 
+    "I|FacadeRailing_1.01|Layer 06::glass::171.90", 
+    "I|FacadeRailing_1.01|Layer 06::glass::Convex", 
+    "I|FacadeRailing_1.01|Layer 06::Z mullions", 
+    "I|FacadeRailing_1.01|Layer 06::glass::143.94", 
+    "I|FacadeRailing_1.01|Layer 06::glass::36.06", 
+    "I|FacadeRailing_1.01|Layer 06::Y mullions", 
+    "I|FacadeRailing_1.01|Layer 06::glass::8.10", 
+    "I|FacadeRailing_1.01|Layer 06::glass::22.56"
+   ], 
+   "start": 0, 
+   "count": 111
+  }, 
+  "FacadeRailing_1.26": {
+   "parts": [
+    "I|FacadeRailing_1.26|Layer 06::glass::171.90", 
+    "I|FacadeRailing_1.26|Layer 06::glass::157.17", 
+    "I|FacadeRailing_1.26|Layer 06::X mullion", 
+    "I|FacadeRailing_1.26|Layer 06::glass::Convex", 
+    "I|FacadeRailing_1.26|Layer 06::Z mullions", 
+    "I|FacadeRailing_1.26|Layer 06::glass::143.94", 
+    "I|FacadeRailing_1.26|Layer 06::glass::36.06", 
+    "I|FacadeRailing_1.26|Layer 06::Y mullions", 
+    "I|FacadeRailing_1.26|Layer 06::glass::8.10", 
+    "I|FacadeRailing_1.26|Layer 06::glass::22.56"
+   ], 
+   "start": 111, 
+   "count": 112
+  }, 
+  "FacadeRailing_2.26": {
+   "parts": [
+    "I|FacadeRailing_2.26|Layer 06::glass::171.90", 
+    "I|FacadeRailing_2.26|Layer 06::glass::157.17", 
+    "I|FacadeRailing_2.26|Layer 06::X mullion", 
+    "I|FacadeRailing_2.26|Layer 06::glass::Convex", 
+    "I|FacadeRailing_2.26|Layer 06::Z mullions", 
+    "I|FacadeRailing_2.26|Layer 06::glass::143.94", 
+    "I|FacadeRailing_2.26|Layer 06::glass::36.06", 
+    "I|FacadeRailing_2.26|Layer 06::Y mullions", 
+    "I|FacadeRailing_2.26|Layer 06::glass::8.10", 
+    "I|FacadeRailing_2.26|Layer 06::glass::22.56"
+   ], 
+   "start": 556, 
+   "count": 111
+  }, 
+  "FacadeRailing_1.51": {
+   "parts": [
+    "I|FacadeRailing_1.51|Layer 06::glass::171.90", 
+    "I|FacadeRailing_1.51|Layer 06::glass::157.17", 
+    "I|FacadeRailing_1.51|Layer 06::X mullion", 
+    "I|FacadeRailing_1.51|Layer 06::glass::Convex", 
+    "I|FacadeRailing_1.51|Layer 06::Z mullions", 
+    "I|FacadeRailing_1.51|Layer 06::glass::143.94", 
+    "I|FacadeRailing_1.51|Layer 06::glass::36.06", 
+    "I|FacadeRailing_1.51|Layer 06::Y mullions", 
+    "I|FacadeRailing_1.51|Layer 06::glass::8.10", 
+    "I|FacadeRailing_1.51|Layer 06::glass::22.56"
+   ], 
+   "start": 223, 
+   "count": 111
+  }, 
+  "FacadeRailing_2.01": {
+   "parts": [
+    "I|FacadeRailing_2.01|Layer 06::glass::171.90", 
+    "I|FacadeRailing_2.01|Layer 06::glass::157.17", 
+    "I|FacadeRailing_2.01|Layer 06::X mullion", 
+    "I|FacadeRailing_2.01|Layer 06::glass::Convex", 
+    "I|FacadeRailing_2.01|Layer 06::Z mullions", 
+    "I|FacadeRailing_2.01|Layer 06::glass::143.94", 
+    "I|FacadeRailing_2.01|Layer 06::glass::36.06", 
+    "I|FacadeRailing_2.01|Layer 06::Y mullions", 
+    "I|FacadeRailing_2.01|Layer 06::glass::8.10", 
+    "I|FacadeRailing_2.01|Layer 06::glass::22.56"
+   ], 
+   "start": 444, 
+   "count": 112
+  }, 
+  "FacadeRailing_1.76": {
+   "parts": [
+    "I|FacadeRailing_1.76|Layer 06::glass::171.90", 
+    "I|FacadeRailing_1.76|Layer 06::glass::157.17", 
+    "I|FacadeRailing_1.76|Layer 06::X mullion", 
+    "I|FacadeRailing_1.76|Layer 06::glass::Convex", 
+    "I|FacadeRailing_1.76|Layer 06::Z mullions", 
+    "I|FacadeRailing_1.76|Layer 06::glass::143.94", 
+    "I|FacadeRailing_1.76|Layer 06::glass::36.06", 
+    "I|FacadeRailing_1.76|Layer 06::Y mullions", 
+    "I|FacadeRailing_1.76|Layer 06::glass::8.10", 
+    "I|FacadeRailing_1.76|Layer 06::glass::22.56"
+   ], 
+   "start": 334, 
+   "count": 110
+  }
+ }, 
+ "glb": "facade_railings.glb", 
+ "bin": "facade_railings.bin", 
+ "part": "facade_railings"
+}
