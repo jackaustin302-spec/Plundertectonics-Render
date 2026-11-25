@@ -36,24 +36,74 @@
     spacing: 6, strength: 1.6, weight: 1.0, redge: 0.6, flipX: 1, flipZ: 1, debug: 0,
     style: 0, levels: 5,          // style 0 = Tone (v1) · 1 = Hatch (A) · 2 = Glyphs (B)
     glyphCols: 7, glyphRows: 7, glyphOffset: 0, glyphBlend: 0, glyphSteps: 8,
+    // experiment C: colour 0 off (v1) · 1 greens only · 2 full (greens + natural + warm accents)
+    colour: 0, tint: 0.5, accents: 0.5, natural: 0.35, glassGreen: 0, sat: 1, structure: 0,
+    palTex: null,
     faces: null
   };
-  const INK = [0.07, 0.08, 0.075];
+  let INK = [0.07, 0.08, 0.075];
+  const INK_BLACK = [0.07, 0.08, 0.075], INK_GREEN = [0x1f / 255, 0x3a / 255, 0x2e / 255];
 
   G.blank = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+
+  // ── Experiment C palette, taken from Axon Mapping V1 ──────────────────────
+  // columns: glass tint · light · middle · dark · accent · natural light · natural middle · natural dark
+  // Columns 0-3 are "glass" colours (shifted by the Glass green slider, as in Axon
+  // Mapping); 4-7 and the accent row keep their natural colour.
+  const PALETTE = [
+    /* 0 ground   */ ["#b2edcf", "#79bb94", "#4a8463", "#2e6446", "#b39a66", "#bdb6a8", "#6f6458", "#4a4038"],
+    /* 1 veg      */ ["#a9e3c6", "#9ebe5a", "#47805f", "#2f6b4c", "#dcbc52", "#8dbd55", "#5c9a45", "#3f7a3c"],
+    /* 2 water    */ ["#b4e3cb", "#86b2d6", "#4f86b5", "#3d6fa0", "#3f8a7d", "#9fbde0", "#3f8a7d", "#2a6a50"],
+    /* 3 city     */ ["#93d3b0", "#8fdab4", "#5e9a78", "#24503a", "#c47a45", "#7d9dc0", "#8f887d", "#45403a"],
+    /* 4 road     */ ["#b4e3cb", "#74c49e", "#4a8566", "#1b3326", "#a5532e", "#8f8579", "#5f554c", "#4c433a"],
+    /* 5 trellis  */ ["#b4e3cb", "#7c8792", "#46535f", "#26303a", "#c8471f", "#5a6672", "#2e3944", "#222b33"],
+    /* 6 sky      */ ["#c6d7ea", "#a9e3c6", "#74c49e", "#5fb28c", "#8a7ea6", "#9fbde0", "#739dd5", "#5b87c7"],
+    /* 7 accents  */ ["#c99a35", "#dcbc52", "#d77a34", "#a5532e", "#b86f5c", "#e3b08a", "#8a7ea6", "#8d8a3a"]
+  ];
+  const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
+  // Glass green: + leans glass colours toward leaf green, − toward teal (Axon Mapping's greenHex)
+  function greenRgb([R, Gc, B], k) {
+    if (!k) return [R, Gc, B];
+    let [r, g, b] = [R, Gc, B].map((v) => v / 255);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), L = (mx + mn) / 2, d = mx - mn;
+    let h = 0, s = 0;
+    if (d > 1e-6) { s = d / (1 - Math.abs(2 * L - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+    if (h > 60 && h < 220) h = h - 22 * k;
+    s = Math.min(1, s * (1 + 0.35 * k)); const L2 = Math.min(0.95, Math.max(0.05, L * (1 + 0.06 * k)));
+    const C = (1 - Math.abs(2 * L2 - 1)) * s, X = C * (1 - Math.abs((h / 60) % 2 - 1)), m = L2 - C / 2;
+    const [r1, g1, b1] = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+    return [(r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255];
+  }
+  const satRgb = ([r, g, b], s) => { const y = 0.299 * r + 0.587 * g + 0.114 * b; return [y + (r - y) * s, y + (g - y) * s, y + (b - y) * s]; };
+  const palData = new Uint8Array(8 * 8 * 4);
+  function buildPalette() {
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+      let c = hexRgb(PALETTE[row][col]);
+      if (row < 7 && col < 4) c = greenRgb(c, G.glassGreen);
+      c = satRgb(c, G.sat);
+      const i = (row * 8 + col) * 4;
+      palData[i] = Math.max(0, Math.min(255, Math.round(c[0]))); palData[i + 1] = Math.max(0, Math.min(255, Math.round(c[1])));
+      palData[i + 2] = Math.max(0, Math.min(255, Math.round(c[2]))); palData[i + 3] = 255;
+    }
+    if (G.palTex) G.palTex.update(palData);
+  }
+  buildPalette();
+  G.palTex = BABYLON.RawTexture.CreateRGBATexture(palData, 8, 8, scene, false, false, BABYLON.Texture.NEAREST_SAMPLINGMODE);
+  G.palTex.wrapU = G.palTex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
 
   // ── Material plugin: replaces the shading of a StandardMaterial ───────────
   // kind: 0 paper · 1 glass · 2 ink · 10 probe building · 11 probe flat tone
   class LinePlugin extends BABYLON.MaterialPluginBase {
-    constructor(material, kind, tone) {
+    constructor(material, kind, tone, cat) {
       super(material, "LineStyle", 200, { LINESTYLE: false });
       this.kind = kind; this.tone = tone === undefined ? 1 : tone;
+      this.cat = cat || 0;          // what this surface is, for the reflection capture (colour)
       this._enable(true);
     }
     prepareDefines(defines) { defines.LINESTYLE = true; }
     isCompatible(lang) { return lang === BABYLON.ShaderLanguage.GLSL; }
     getClassName() { return "LinePlugin"; }
-    getSamplers(samplers) { for (let i = 0; i < 6; i++) samplers.push("lnFace" + i); }
+    getSamplers(samplers) { for (let i = 0; i < 6; i++) samplers.push("lnFace" + i); samplers.push("lnPal"); }
     getUniforms() {
       return {
         ubo: [
@@ -62,12 +112,13 @@
           { name: "lnBoxMin", size: 3, type: "vec3" }, { name: "lnBoxMax", size: 3, type: "vec3" },
           { name: "lnSun", size: 3, type: "vec3" }, { name: "lnHatch", size: 4, type: "vec4" },
           { name: "lnOpt", size: 4, type: "vec4" }, { name: "lnInk", size: 3, type: "vec3" },
-          { name: "lnStyle", size: 4, type: "vec4" }, { name: "lnGlyph", size: 4, type: "vec4" }
+          { name: "lnStyle", size: 4, type: "vec4" }, { name: "lnGlyph", size: 4, type: "vec4" },
+          { name: "lnColor", size: 4, type: "vec4" }
         ],
         fragment: `#ifdef LINESTYLE
           uniform float lnKind; uniform float lnTone; uniform vec3 lnView; uniform vec3 lnProbePos;
           uniform vec3 lnBoxMin; uniform vec3 lnBoxMax; uniform vec3 lnSun; uniform vec4 lnHatch;
-          uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle; uniform vec4 lnGlyph;
+          uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle; uniform vec4 lnGlyph; uniform vec4 lnColor;
         #endif`
       };
     }
@@ -85,9 +136,12 @@
       ubo.updateFloat4("lnOpt", G.redge, G.flipX, G.flipZ, G.debug);
       ubo.updateFloat3("lnInk", INK[0], INK[1], INK[2]);
       // x: reflection style · y: tone steps (Hatch) · z: glyph steps · w: spare (colour later)
-      ubo.updateFloat4("lnStyle", G.style, G.levels, G.glyphSteps, 0);
+      ubo.updateFloat4("lnStyle", G.style, G.levels, G.glyphSteps, this.cat);
       // x: glyph columns per facade unit · y: rows per floor · z: column offset · w: blend
       ubo.updateFloat4("lnGlyph", G.glyphCols, G.glyphRows, G.glyphOffset, G.glyphBlend);
+      // x: colour mode · y: glass tint strength · z: warm accents · w: share of natural colours
+      ubo.updateFloat4("lnColor", G.colour, G.tint, G.accents, G.natural);
+      ubo.setTexture("lnPal", G.palTex || G.blank);
       // only the glass reads the probe; everything else gets a blank texture so a
       // probe face is never read while it is being drawn into
       for (let i = 0; i < 6; i++) ubo.setTexture("lnFace" + i, (this.kind === 1 && G.faces) ? G.faces[i] : G.blank);
@@ -118,18 +172,38 @@
             float z = dot(d, F);
             return vec2(0.5 + 0.5 * dot(d, Rt) / z, 0.5 + 0.5 * dot(d, U) / z);
           }
-          float lnCube(vec3 d) {
+          // r = tone · g = what it is (category) · b = variation per object
+          vec4 lnCubeC(vec3 d) {
             vec3 a = abs(d);
             if (a.x >= a.y && a.x >= a.z) {
-              if (d.x > 0.0) return textureLod(lnFace0, lnFaceUV(d, vec3(1,0,0), vec3(0,1,0)), 0.0).r;
-              return textureLod(lnFace1, lnFaceUV(d, vec3(-1,0,0), vec3(0,1,0)), 0.0).r;
+              if (d.x > 0.0) return textureLod(lnFace0, lnFaceUV(d, vec3(1,0,0), vec3(0,1,0)), 0.0);
+              return textureLod(lnFace1, lnFaceUV(d, vec3(-1,0,0), vec3(0,1,0)), 0.0);
             }
             if (a.y >= a.z) {
-              if (d.y > 0.0) return textureLod(lnFace2, lnFaceUV(d, vec3(0,1,0), vec3(0,0,-1)), 0.0).r;
-              return textureLod(lnFace3, lnFaceUV(d, vec3(0,-1,0), vec3(0,0,1)), 0.0).r;
+              if (d.y > 0.0) return textureLod(lnFace2, lnFaceUV(d, vec3(0,1,0), vec3(0,0,-1)), 0.0);
+              return textureLod(lnFace3, lnFaceUV(d, vec3(0,-1,0), vec3(0,0,1)), 0.0);
             }
-            if (d.z > 0.0) return textureLod(lnFace4, lnFaceUV(d, vec3(0,0,1), vec3(0,1,0)), 0.0).r;
-            return textureLod(lnFace5, lnFaceUV(d, vec3(0,0,-1), vec3(0,1,0)), 0.0).r;
+            if (d.z > 0.0) return textureLod(lnFace4, lnFaceUV(d, vec3(0,0,1), vec3(0,1,0)), 0.0);
+            return textureLod(lnFace5, lnFaceUV(d, vec3(0,0,-1), vec3(0,1,0)), 0.0);
+          }
+          float lnCube(vec3 d) { return lnCubeC(d).r; }
+
+          // ── Experiment C: colour ──
+          // Palette (8 x 8): rows = what is reflected (0 ground, 1 vegetation,
+          // 2 water, 3 city buildings, 4 roads, 5 trellis/dark, 6 sky, 7 warm accents);
+          // columns = 0 glass tint, 1 light, 2 middle, 3 dark, 4 accent,
+          // 5-7 the light/middle/dark NATURAL colours (Axon Mapping's reflected image).
+          uniform sampler2D lnPal;
+          vec3 lnPalC(float row, float col) { return textureLod(lnPal, vec2((col + 0.5) / 8.0, (row + 0.5) / 8.0), 0.0).rgb; }
+          float lnCat(vec4 s) { return min(floor(s.g * 8.0), 6.0); }     // white (nothing captured) = sky
+          float lnHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+          // Colour of one line family (1 light · 2 middle · 3 dark). Each family
+          // decides on its own whether this object shows in glass green or in its
+          // natural colour, so one reflected building mixes both, layer over layer.
+          vec3 lnFam(float cat, float fam, float vr) {
+            float h = fract(vr * (fam < 1.5 ? 1.0 : fam < 2.5 ? 7.13 : 3.71) + fam * 0.137);
+            float alt = (lnColor.x > 1.5 && h < lnColor.w) ? 4.0 : 0.0;
+            return lnPalC(cat, fam + alt);
           }
 
           // One family of parallel lines. x is in cell units (one line per unit),
@@ -204,6 +278,19 @@
           // spread n tone steps over the 8 marks
           float lnGlyphIndex(float i, float n) { return clamp(floor(i * 8.0 / max(n, 1.0) + 0.5), 0.0, 8.0); }
 
+          // Hatch with the coarse and fine line sets kept apart: x = coarse, y = fine
+          vec2 lnHatchC2(float x, float fwx, float base, float targetPx, float halfW) {
+            float L = max(log2(max(targetPx * fwx / base, 1e-6)), 0.0);
+            float k0 = floor(L); float f = L - k0;
+            float sF = base * exp2(k0); float sC = sF * 2.0;
+            return vec2(lnLineC(x / sC, fwx / sC, halfW), lnLineC(x / sF, fwx / sF, halfW) * (1.0 - smoothstep(0.5, 1.0, f)));
+          }
+          // lay one line family: coarse lines full colour, finer lines a lighter shade
+          void lnLay(inout float ink, inout vec3 cc, vec2 cf, vec3 col) {
+            ink = max(ink, max(cf.x, cf.y));
+            cc = mix(cc, mix(col, vec3(1.0), 0.35), cf.y);
+            cc = mix(cc, col, cf.x);
+          }
           vec3 lnBoxDir(vec3 P, vec3 R) {
             vec3 Rs = R + sign(R + 1e-9) * 1e-5;
             vec3 t1 = (lnBoxMax - P) / Rs, t2 = (lnBoxMin - P) / Rs;
@@ -228,7 +315,9 @@
                 t *= (fl < 0.42) ? 0.5 : 1.0;
                 t *= (bay < 0.14) ? 0.78 : 1.0;
               }
-              outc = vec3(t);
+              // g: category, b: variation (per building block / patch of ground)
+              float vr = lnHash(vec3(floor(P.xz / (lnKind < 10.5 ? 28.0 : 45.0)), lnStyle.w));
+              outc = vec3(t, (lnStyle.w + 0.5) / 8.0, vr);
             } else if (lnKind > 1.5) {
               outc = lnInk;
             } else if (lnKind > 0.5) {
@@ -239,7 +328,9 @@
               // debug 2: look THROUGH the glass instead (checks the lookup lines up)
               if (lnOpt.w > 1.5) d = lnBoxDir(P, I);
               d = vec3(d.x * lnOpt.y, d.y, d.z * lnOpt.z);
-              float r = lnCube(d);
+              vec4 s4 = lnCubeC(d);
+              float r = s4.r;
+              float cat = lnCat(s4), vr = s4.b;
               float cosT = abs(dot(I, N));
               float F = pow(1.0 - cosT, 2.0);
               float dark = clamp((1.0 - r) * lnHatch.y * (0.45 + 0.55 * F), 0.0, 1.0);
@@ -257,14 +348,35 @@
               float tone = smoothstep(0.08, 0.65, dark);
               float d1 = (u + v) * 0.70711, d2 = (u - v) * 0.70711;
               float fw1 = fwidth(d1), fw2 = fwidth(d2);
+
+              // colour: the paper behind the marks takes a pale glass tint, strongest
+              // near the base and on the south faces (+Z is south), as in Axon Mapping
+              float south = clamp(N.z * 0.5 + 0.5, 0.0, 1.0);
+              float low = 1.0 - clamp((P.y - lnBoxMin.y) / 160.0, 0.0, 1.0);
+              vec3 paper = mix(vec3(1.0), lnPalC(cat, 0.0), lnColor.y * (0.3 + 0.4 * south + 0.3 * low));
+              vec3 cc = paper;
+              vec3 cL = lnFam(cat, 1.0, vr), cM = lnFam(cat, 2.0, vr), cD = lnFam(cat, 3.0, vr);
+
+              // the facade-unit cell grid (glyphs, and accent stippling in the other styles)
+              float uL = dot(P - vLnOrigin, ax), vL = P.y - vLnOrigin.y;
+              float cw = 3.07 / lnGlyph.x, ch = 3.5 / lnGlyph.y;
+              vec2 gq = vec2(uL / cw + lnGlyph.z, vL / ch);
+              vec2 cell = floor(gq), g = gq - cell;
+              vec2 sc = vec2(1.0 / max(fwidth(gq.x), 1e-5), 1.0 / max(fwidth(gq.y), 1e-5));   // px per cell
+              float hc = lnHash(vec3(cell, dot(vLnOrigin, vec3(1.0, 7.0, 13.0))));
+              // the middle column of each unit carries the LED ridge: stipple gathers there
+              float ridge = (abs(cell.x + 0.5 - lnGlyph.z - lnGlyph.x * 0.5) < 0.75) ? 3.0 : 1.0;
+
               // horizontal lines first: they run across all the panes of a face, so a
               // reflected building shows as a patch of lines cut by the scallops
               float ink = 0.0;
               if (lnStyle.x < 0.5) {
                 // ── Tone (v1): line width follows the tone, dense lines average to grey ──
-                ink = lnHatchL(v, fwv, base, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
-                ink = max(ink, lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3));
-                ink = max(ink, lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2));
+                float a1 = lnHatchL(v, fwv, base, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
+                float a2 = lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3);
+                float a3 = lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2);
+                ink = max(max(a1, a2), a3);
+                cc = mix(mix(mix(cc, cL, a1), cM, a2), cD, a3);
               } else if (lnStyle.x < 1.5) {
                 // ── Hatch (experiment A): tone is stepped into a few levels and each
                 // level ADDS a family of lines of one fixed weight, like a pen drawing:
@@ -274,43 +386,61 @@
                 float w = max(hw, 0.5);
                 float spread = 1.6;                          // wider than v1 so lines read as lines
                 float t1 = tp * spread;
-                if (lv >= 1.0) ink = max(ink, lnHatchC(v, fwv, base, t1 * 2.0, w));
-                if (lv >= 2.0) ink = max(ink, lnHatchC(v, fwv, base, t1, w));
-                if (lv >= 3.0) ink = max(ink, lnHatchC(d1, fw1, base, t1 * 1.2, w));
-                if (lv >= 4.0) ink = max(ink, lnHatchC(d2, fw2, base, t1 * 1.2, w));
-                if (lv >= 5.0) ink = max(ink, lnHatchC(v, fwv, base, t1 * 0.5, w));
+                if (lv >= 1.0) lnLay(ink, cc, lnHatchC2(v, fwv, base, t1 * 2.0, w), cL);
+                if (lv >= 2.0) lnLay(ink, cc, lnHatchC2(v, fwv, base, t1, w), cL);
+                if (lv >= 3.0) lnLay(ink, cc, lnHatchC2(d1, fw1, base, t1 * 1.2, w), cM);
+                if (lv >= 4.0) lnLay(ink, cc, lnHatchC2(d2, fw2, base, t1 * 1.2, w), cD);
+                if (lv >= 5.0) lnLay(ink, cc, lnHatchC2(v, fwv, base, t1 * 0.5, w), cD);
               } else {
                 // ── Glyphs (experiment B): cells fixed to each facade unit ──
                 // Columns divide the 3.07 m unit (7 ≈ one per pane), rows divide the
                 // 3.5 m floor. One reflection value per cell picks one mark.
                 float w = max(hw, 0.5);
-                float uL = dot(P - vLnOrigin, ax), vL = P.y - vLnOrigin.y;
-                float cw = 3.07 / lnGlyph.x, ch = 3.5 / lnGlyph.y;
-                vec2 gq = vec2(uL / cw + lnGlyph.z, vL / ch);
-                vec2 cell = floor(gq), g = gq - cell;
-                vec2 sc = vec2(1.0 / max(fwidth(gq.x), 1e-5), 1.0 / max(fwidth(gq.y), 1e-5));   // px per cell
                 vec3 Pc = P + ax * ((cell.x + 0.5 - lnGlyph.z) * cw - uL) + vec3(0.0, (cell.y + 0.5) * ch - vL, 0.0);
                 vec3 dcd = lnBoxDir(Pc, R);
-                float rc = lnCube(vec3(dcd.x * lnOpt.y, dcd.y, dcd.z * lnOpt.z));
+                vec4 c4 = lnCubeC(vec3(dcd.x * lnOpt.y, dcd.y, dcd.z * lnOpt.z));
+                float rc = c4.r, catC = lnCat(c4), vrC = c4.b;
                 float tc = smoothstep(0.08, 0.65, clamp((1.0 - rc) * lnHatch.y * (0.45 + 0.55 * F), 0.0, 1.0));
                 float n = lnStyle.z;
                 float tf = tc * n, i0 = floor(tf), fr = tf - i0;
                 float mw = lnGlyph.w > 0.001 ? smoothstep(0.5 - lnGlyph.w * 0.5, 0.5 + lnGlyph.w * 0.5, fr) : step(0.5, fr);
-                float ga = lnGlyphInk(lnGlyphIndex(i0, n), g, sc, w);
-                float gb = lnGlyphInk(lnGlyphIndex(min(i0 + 1.0, n), n), g, sc, w);
+                float ka = lnGlyphIndex(i0, n), kb = lnGlyphIndex(min(i0 + 1.0, n), n);
+                // the mark's shape says how dark, its colour says what is reflected:
+                // dot/dash light · slash/plus/cross middle · asterisk/hash/tile dark
+                vec3 colA = lnFam(catC, ka < 2.5 ? 1.0 : ka < 5.5 ? 2.0 : 3.0, vrC);
+                vec3 colB = lnFam(catC, kb < 2.5 ? 1.0 : kb < 5.5 ? 2.0 : 3.0, vrC);
+                // sparse warm accents (full colour only): some light marks change colour,
+                // and a few empty cells get a stipple dot, more along the LED ridges
+                bool accOn = lnColor.x > 1.5 && hc < lnColor.z * 0.07 * ridge;
+                vec3 acc = lnPalC(7.0, floor(fract(hc * 97.31) * 8.0));
+                if (accOn && ka < 2.5) { colA = acc; if (ka < 0.5) ka = 1.0; }
+                if (accOn && kb < 2.5) { colB = acc; if (kb < 0.5) kb = 1.0; }
+                float ga = lnGlyphInk(ka, g, sc, w);
+                float gb = lnGlyphInk(kb, g, sc, w);
                 ink = mix(ga, gb, mw);
+                vec3 ccG = mix(cc, mix(colA, colB, mw), ink);
                 // cells too small to read (zoomed far out): fall back to an even tone
-                ink = mix(ink, tc * 0.55, smoothstep(7.0, 4.0, min(sc.x, sc.y)));
+                float fb = smoothstep(7.0, 4.0, min(sc.x, sc.y));
+                ink = mix(ink, tc * 0.55, fb);
+                cc = mix(ccG, mix(cc, lnFam(catC, 2.0, vrC), tc * 0.55), fb);
                 // debug 3: show the cell grid
                 if (lnOpt.w > 2.5) ink = mod(cell.x + cell.y, 2.0) * 0.35 + (1.0 - smoothstep(0.5, 1.5, min(min(g.x, 1.0 - g.x) * sc.x, min(g.y, 1.0 - g.y) * sc.y)));
+              }
+
+              // sparse warm stipple in the line styles (full colour only), gathered on the ridges
+              if (lnStyle.x < 1.5 && lnColor.x > 1.5 && hc < lnColor.z * 0.05 * ridge) {
+                float dt = lnGlyphInk(1.0, g, sc, max(hw, 0.5) * 1.2) * smoothstep(4.0, 7.0, min(sc.x, sc.y));
+                cc = mix(cc, lnPalC(7.0, floor(fract(hc * 97.31) * 8.0)), dt);
               }
 
               // outlines of what is reflected (edges inside a pane, not between panes)
               float flatN = 1.0 - smoothstep(0.01, 0.06, length(fwidth(N)));
               float er = smoothstep(0.05, 0.18, fwidth(r)) * flatN * lnOpt.x;
               ink = max(ink, er);
+              cc = mix(cc, cD, er);
 
-              outc = (lnOpt.w > 0.5 && lnOpt.w < 2.5) ? vec3(r) : mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0));
+              if (lnColor.x > 0.5 && lnOpt.w < 0.5) outc = cc;
+              else outc = (lnOpt.w > 0.5 && lnOpt.w < 2.5) ? vec3(r) : mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0));
             }
             color = vec4(outc, 1.0);
           }
@@ -319,12 +449,12 @@
     }
   }
 
-  function lineMat(name, kind, tone) {
+  function lineMat(name, kind, tone, cat) {
     const m = new BABYLON.StandardMaterial(name, scene);
     m.disableLighting = true;
     m.backFaceCulling = true;
     m.transparencyMode = BABYLON.Material.MATERIAL_OPAQUE;
-    m.lnPlugin = new LinePlugin(m, kind, tone);
+    m.lnPlugin = new LinePlugin(m, kind, tone, cat);
     return m;
   }
 
@@ -406,10 +536,11 @@
     return rt;
   });
   const P = {
-    building: lineMat("pr_building", 10, 0.86),
-    road: lineMat("pr_road", 11, 0.32), lots: lineMat("pr_lots", 11, 0.72), sidewalk: lineMat("pr_sidewalk", 11, 0.82),
-    park: lineMat("pr_park", 11, 0.5), water: lineMat("pr_water", 11, 0.22), dark: lineMat("pr_dark", 11, 0.3),
-    grass: lineMat("pr_grass", 11, 0.55), light: lineMat("pr_light", 11, 0.8), mid: lineMat("pr_mid", 11, 0.62)
+    // tone, then category: 0 ground · 1 vegetation · 2 water · 3 city · 4 road · 5 trellis/dark
+    building: lineMat("pr_building", 10, 0.86, 3),
+    road: lineMat("pr_road", 11, 0.32, 4), lots: lineMat("pr_lots", 11, 0.72, 0), sidewalk: lineMat("pr_sidewalk", 11, 0.82, 0),
+    park: lineMat("pr_park", 11, 0.5, 1), water: lineMat("pr_water", 11, 0.22, 2), dark: lineMat("pr_dark", 11, 0.3, 5),
+    grass: lineMat("pr_grass", 11, 0.55, 1), light: lineMat("pr_light", 11, 0.8, 0), mid: lineMat("pr_mid", 11, 0.62, 0)
   };
   const ownTower = (m) => ["facade_units", "facade_overhangs", "facade_railings"].includes(m._part) ||
     m._mat === "paint_offwhite" || /Site Plan::Building/.test(m.name);
@@ -543,7 +674,8 @@
   bindRange("edge", (v) => v.toFixed(2), (v) => { E.width = v; });
   $("debug").addEventListener("change", (e) => { G.debug = +e.target.value; });
   const STYLE_NAMES = ["tone-v1", "hatchA", "glyphsB"];
-  const styleName = () => STYLE_NAMES[G.style] || "style" + G.style;
+  const COLOUR_NAMES = ["", "_greens", "_colourC"];
+  const styleName = () => (STYLE_NAMES[G.style] || "style" + G.style) + COLOUR_NAMES[G.colour];
   $("style").addEventListener("change", (e) => { G.style = +e.target.value; });
   bindRange("levels", (v) => v.toFixed(0), (v) => { G.levels = v; });
   bindRange("glyphSteps", (v) => v.toFixed(0), (v) => { G.glyphSteps = v; });
@@ -551,6 +683,13 @@
   bindRange("glyphRows", (v) => v.toFixed(0), (v) => { G.glyphRows = v; });
   bindRange("glyphOffset", (v) => v.toFixed(2), (v) => { G.glyphOffset = v; });
   bindRange("glyphBlend", (v) => v.toFixed(2), (v) => { G.glyphBlend = v; });
+  $("colour").addEventListener("change", (e) => { G.colour = +e.target.value; });
+  bindRange("tint", (v) => v.toFixed(2), (v) => { G.tint = v; });
+  bindRange("accents", (v) => v.toFixed(2), (v) => { G.accents = v; });
+  bindRange("natural", (v) => v.toFixed(2), (v) => { G.natural = v; });
+  bindRange("glassGreen", (v) => (v > 0 ? "leaf " : v < 0 ? "teal " : "") + v.toFixed(2), (v) => { G.glassGreen = v; buildPalette(); });
+  bindRange("sat", (v) => v.toFixed(2), (v) => { G.sat = v; buildPalette(); });
+  $("structure").addEventListener("change", (e) => { G.structure = +e.target.value; INK = G.structure ? INK_GREEN : INK_BLACK; });
 
   // Saved view: the camera angle, zoom and centre, so before/after clips match.
   const VIEW_KEY = "plundertectonics_lines_view";
