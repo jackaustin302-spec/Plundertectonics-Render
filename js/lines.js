@@ -34,6 +34,7 @@
     probePos: BABYLON.Vector3.Zero(), boxMin: BABYLON.Vector3.Zero(), boxMax: BABYLON.Vector3.Zero(),
     sun: new BABYLON.Vector3(0.5, 1.0, 0.6).normalize(),
     spacing: 6, strength: 1.6, weight: 1.0, redge: 0.6, flipX: 1, flipZ: 1, debug: 0,
+    style: 0, levels: 5,          // style 0 = Tone (v1) · 1 = Hatch (experiment A)
     faces: null
   };
   const INK = [0.07, 0.08, 0.075];
@@ -59,12 +60,13 @@
           { name: "lnView", size: 3, type: "vec3" }, { name: "lnProbePos", size: 3, type: "vec3" },
           { name: "lnBoxMin", size: 3, type: "vec3" }, { name: "lnBoxMax", size: 3, type: "vec3" },
           { name: "lnSun", size: 3, type: "vec3" }, { name: "lnHatch", size: 4, type: "vec4" },
-          { name: "lnOpt", size: 4, type: "vec4" }, { name: "lnInk", size: 3, type: "vec3" }
+          { name: "lnOpt", size: 4, type: "vec4" }, { name: "lnInk", size: 3, type: "vec3" },
+          { name: "lnStyle", size: 4, type: "vec4" }
         ],
         fragment: `#ifdef LINESTYLE
           uniform float lnKind; uniform float lnTone; uniform vec3 lnView; uniform vec3 lnProbePos;
           uniform vec3 lnBoxMin; uniform vec3 lnBoxMax; uniform vec3 lnSun; uniform vec4 lnHatch;
-          uniform vec4 lnOpt; uniform vec3 lnInk;
+          uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle;
         #endif`
       };
     }
@@ -81,6 +83,8 @@
       // x: reflected outlines · y: flip X · z: flip Z · w: debug view
       ubo.updateFloat4("lnOpt", G.redge, G.flipX, G.flipZ, G.debug);
       ubo.updateFloat3("lnInk", INK[0], INK[1], INK[2]);
+      // x: reflection style · y: tone steps (Hatch) · z, w: spare (colour later)
+      ubo.updateFloat4("lnStyle", G.style, G.levels, 0, 0);
       // only the glass reads the probe; everything else gets a blank texture so a
       // probe face is never read while it is being drawn into
       for (let i = 0; i < 6; i++) ubo.setTexture("lnFace" + i, (this.kind === 1 && G.faces) ? G.faces[i] : G.blank);
@@ -145,6 +149,21 @@
             float fi = lnLine(x / sF, fwx / sF, halfW) * (1.0 - f);
             return max(c, fi);
           }
+          // Experiment A: crisp lines. Same world-locked spacing levels as above, but
+          // never averaged into grey: each line stays a full-strength mark.
+          float lnLineC(float x, float fw, float halfW) {
+            fw = max(fw, 1e-6);
+            float d = abs(fract(x + 0.5) - 0.5) / fw;
+            return 1.0 - smoothstep(halfW - 0.5, halfW + 0.5, d);
+          }
+          float lnHatchC(float x, float fwx, float base, float targetPx, float halfW) {
+            float L = max(log2(max(targetPx * fwx / base, 1e-6)), 0.0);
+            float k0 = floor(L); float f = L - k0;
+            float sF = base * exp2(k0); float sC = sF * 2.0;
+            float c = lnLineC(x / sC, fwx / sC, halfW);
+            float fi = lnLineC(x / sF, fwx / sF, halfW) * (1.0 - smoothstep(0.5, 1.0, f));
+            return max(c, fi);
+          }
           vec3 lnBoxDir(vec3 P, vec3 R) {
             vec3 Rs = R + sign(R + 1e-9) * 1e-5;
             vec3 t1 = (lnBoxMax - P) / Rs, t2 = (lnBoxMin - P) / Rs;
@@ -200,9 +219,27 @@
               float fw1 = fwidth(d1), fw2 = fwidth(d2);
               // horizontal lines first: they run across all the panes of a face, so a
               // reflected building shows as a patch of lines cut by the scallops
-              float ink = lnHatchL(v, fwv, base, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
-              ink = max(ink, lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3));
-              ink = max(ink, lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2));
+              float ink = 0.0;
+              if (lnStyle.x < 0.5) {
+                // ── Tone (v1): line width follows the tone, dense lines average to grey ──
+                ink = lnHatchL(v, fwv, base, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
+                ink = max(ink, lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3));
+                ink = max(ink, lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2));
+              } else {
+                // ── Hatch (experiment A): tone is stepped into a few levels and each
+                // level ADDS a family of lines of one fixed weight, like a pen drawing:
+                //   1 sparse horizontals · 2 all horizontals · 3 + diagonals
+                //   4 + cross-diagonals · 5 + extra horizontals in between
+                float lv = floor(tone * lnStyle.y + 0.5);
+                float w = max(hw, 0.5);
+                float spread = 1.6;                          // wider than v1 so lines read as lines
+                float t1 = tp * spread;
+                if (lv >= 1.0) ink = max(ink, lnHatchC(v, fwv, base, t1 * 2.0, w));
+                if (lv >= 2.0) ink = max(ink, lnHatchC(v, fwv, base, t1, w));
+                if (lv >= 3.0) ink = max(ink, lnHatchC(d1, fw1, base, t1 * 1.2, w));
+                if (lv >= 4.0) ink = max(ink, lnHatchC(d2, fw2, base, t1 * 1.2, w));
+                if (lv >= 5.0) ink = max(ink, lnHatchC(v, fwv, base, t1 * 0.5, w));
+              }
 
               // outlines of what is reflected (edges inside a pane, not between panes)
               float flatN = 1.0 - smoothstep(0.01, 0.06, length(fwidth(N)));
@@ -441,6 +478,24 @@
   bindRange("redge", (v) => v.toFixed(2), (v) => { G.redge = v; });
   bindRange("edge", (v) => v.toFixed(2), (v) => { E.width = v; });
   $("debug").addEventListener("change", (e) => { G.debug = +e.target.value; });
+  const STYLE_NAMES = ["tone-v1", "hatchA"];
+  const styleName = () => STYLE_NAMES[G.style] || "style" + G.style;
+  $("style").addEventListener("change", (e) => { G.style = +e.target.value; });
+  bindRange("levels", (v) => v.toFixed(0), (v) => { G.levels = v; });
+
+  // Saved view: the camera angle, zoom and centre, so before/after clips match.
+  const VIEW_KEY = "plundertectonics_lines_view";
+  $("saveView").addEventListener("click", () => {
+    const v = { alpha: cam.alpha, orthoHalf, target: cam.target.asArray() };
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); $("saveView").textContent = "Saved ✓"; } catch (e) { $("saveView").textContent = "Can't save"; }
+    setTimeout(() => { $("saveView").textContent = "Save view"; }, 1200);
+  });
+  $("goView").addEventListener("click", () => {
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(VIEW_KEY) || "null"); } catch (e) {}
+    if (!v) { $("goView").textContent = "None saved"; setTimeout(() => { $("goView").textContent = "Go to saved"; }, 1200); return; }
+    cam.target = BABYLON.Vector3.FromArray(v.target); cam.alpha = v.alpha; orthoHalf = v.orthoHalf;
+  });
   $("flipZ").addEventListener("change", (e) => { G.flipZ = e.target.checked ? -1 : 1; });
   $("flipX").addEventListener("change", (e) => { G.flipX = e.target.checked ? -1 : 1; });
   $("quality").addEventListener("change", (e) => { quality = +e.target.value; applyQuality(); });
@@ -469,7 +524,7 @@
       const blob = new Blob(chunks, { type: "video/webm" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `plundertectonics_lines_${canvas.width}x${canvas.height}_${Date.now()}.webm`;
+      a.download = `plundertectonics_lines_${styleName()}_sp${G.spacing}_st${G.strength}_w${G.weight}_${canvas.width}x${canvas.height}_${Date.now()}.webm`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       recorder = null; $("recBtn").textContent = "Record"; $("recBtn").classList.remove("on");
@@ -480,7 +535,7 @@
     setTimeout(() => { if (recorder) recorder.stop(); }, secs * 1000);
   });
 
-  window.lines = { scene, engine, cam, gbr, probe, G, E, meshes };   // for debugging
+  window.lines = { scene, engine, cam, gbr, probe, G, E, meshes, getZoom: () => orthoHalf, setZoom: (z) => { orthoHalf = z; } };   // for debugging
 
   status("Compiling shaders…");
   scene.executeWhenReady(() => {

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plundertectonics — Line Drawing v1 (frozen)</title>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font: 12px/1.4 system-ui, sans-serif; color: #111; }
+    #c { width: 100%; height: 100%; display: block; outline: none; }
+    #panel { position: absolute; top: 12px; left: 12px; width: 230px; background: rgba(255,255,255,0.92);
+             border: 1px solid #111; padding: 10px 12px; }
+    #panel h1 { font-size: 13px; margin: 0 0 8px; letter-spacing: 0.02em; }
+    #panel label { display: block; margin: 6px 0 2px; }
+    #panel input[type=range] { width: 100%; }
+    #panel .row { display: flex; gap: 6px; margin-top: 6px; }
+    #panel button, #panel select { flex: 1; font: inherit; background: #fff; border: 1px solid #111; padding: 3px 4px; cursor: pointer; }
+    #panel button.on { background: #111; color: #fff; }
+    #panel .check { display: flex; align-items: center; gap: 6px; }
+    #panel .val { float: right; color: #555; }
+    #status { margin-top: 8px; color: #555; white-space: pre-line; }
+    #panel.hidden > :not(#hideBtn) { display: none; }
+    #hideBtn { position: absolute; top: 6px; right: 6px; border: none !important; flex: none !important; padding: 0 4px !important; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="panel">
+    <button id="hideBtn" title="Hide panel">–</button>
+    <h1>v1 (frozen) · SE axon</h1>
+
+    <div class="row">
+      <button id="playBtn" class="on">Pause</button>
+      <button id="resetBtn">Reset view</button>
+    </div>
+    <label>Seconds per turn <span class="val" id="speedVal"></span>
+      <input type="range" id="speed" min="20" max="240" step="5" value="90"></label>
+
+    <label>View
+      <select id="debug">
+        <option value="0">Drawing</option>
+        <option value="1">Reflection tone (check)</option>
+        <option value="2">See-through (alignment check)</option>
+      </select></label>
+
+    <label>Reflection strength <span class="val" id="strengthVal"></span>
+      <input type="range" id="strength" min="0" max="3" step="0.05" value="1.6"></label>
+    <label>Hatch spacing (px) <span class="val" id="spacingVal"></span>
+      <input type="range" id="spacing" min="3" max="14" step="0.5" value="6"></label>
+    <label>Hatch line weight <span class="val" id="weightVal"></span>
+      <input type="range" id="weight" min="0.3" max="2.5" step="0.05" value="1.0"></label>
+    <label>Reflected outlines <span class="val" id="redgeVal"></span>
+      <input type="range" id="redge" min="0" max="1" step="0.05" value="0.6"></label>
+    <label>Outline width (px) <span class="val" id="edgeVal"></span>
+      <input type="range" id="edge" min="0.5" max="3" step="0.25" value="1"></label>
+
+    <label class="check"><input type="checkbox" id="flipZ"> Reflection flip Z</label>
+    <label class="check"><input type="checkbox" id="flipX"> Reflection flip X</label>
+
+    <label>Render quality
+      <select id="quality">
+        <option value="1">1× (live)</option>
+        <option value="2">2× (recording)</option>
+      </select></label>
+
+    <div class="row">
+      <button id="recBtn">Record</button>
+      <select id="recLen">
+        <option value="5">5 s</option>
+        <option value="10" selected>10 s</option>
+        <option value="30">30 s</option>
+        <option value="full">1 full turn</option>
+      </select>
+    </div>
+    <div id="status">Loading…</div>
+  </div>
+  <script>document.write('<script src="js/lines-v1.js?v=' + Date.now() + '"><\/script>');</script>
+</body>
+</html>
