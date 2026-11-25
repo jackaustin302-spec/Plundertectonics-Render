@@ -34,7 +34,8 @@
     probePos: BABYLON.Vector3.Zero(), boxMin: BABYLON.Vector3.Zero(), boxMax: BABYLON.Vector3.Zero(),
     sun: new BABYLON.Vector3(0.5, 1.0, 0.6).normalize(),
     spacing: 6, strength: 1.6, weight: 1.0, redge: 0.6, flipX: 1, flipZ: 1, debug: 0,
-    style: 0, levels: 5,          // style 0 = Tone (v1) · 1 = Hatch (experiment A)
+    style: 0, levels: 5,          // style 0 = Tone (v1) · 1 = Hatch (A) · 2 = Glyphs (B)
+    glyphCols: 7, glyphRows: 7, glyphOffset: 0, glyphBlend: 0, glyphSteps: 8,
     faces: null
   };
   const INK = [0.07, 0.08, 0.075];
@@ -61,12 +62,12 @@
           { name: "lnBoxMin", size: 3, type: "vec3" }, { name: "lnBoxMax", size: 3, type: "vec3" },
           { name: "lnSun", size: 3, type: "vec3" }, { name: "lnHatch", size: 4, type: "vec4" },
           { name: "lnOpt", size: 4, type: "vec4" }, { name: "lnInk", size: 3, type: "vec3" },
-          { name: "lnStyle", size: 4, type: "vec4" }
+          { name: "lnStyle", size: 4, type: "vec4" }, { name: "lnGlyph", size: 4, type: "vec4" }
         ],
         fragment: `#ifdef LINESTYLE
           uniform float lnKind; uniform float lnTone; uniform vec3 lnView; uniform vec3 lnProbePos;
           uniform vec3 lnBoxMin; uniform vec3 lnBoxMax; uniform vec3 lnSun; uniform vec4 lnHatch;
-          uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle;
+          uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle; uniform vec4 lnGlyph;
         #endif`
       };
     }
@@ -83,8 +84,10 @@
       // x: reflected outlines · y: flip X · z: flip Z · w: debug view
       ubo.updateFloat4("lnOpt", G.redge, G.flipX, G.flipZ, G.debug);
       ubo.updateFloat3("lnInk", INK[0], INK[1], INK[2]);
-      // x: reflection style · y: tone steps (Hatch) · z, w: spare (colour later)
-      ubo.updateFloat4("lnStyle", G.style, G.levels, 0, 0);
+      // x: reflection style · y: tone steps (Hatch) · z: glyph steps · w: spare (colour later)
+      ubo.updateFloat4("lnStyle", G.style, G.levels, G.glyphSteps, 0);
+      // x: glyph columns per facade unit · y: rows per floor · z: column offset · w: blend
+      ubo.updateFloat4("lnGlyph", G.glyphCols, G.glyphRows, G.glyphOffset, G.glyphBlend);
       // only the glass reads the probe; everything else gets a blank texture so a
       // probe face is never read while it is being drawn into
       for (let i = 0; i < 6; i++) ubo.setTexture("lnFace" + i, (this.kind === 1 && G.faces) ? G.faces[i] : G.blank);
@@ -93,11 +96,12 @@
       if (shaderType === "vertex") {
         return {
           CUSTOM_VERTEX_DEFINITIONS: `#ifdef LINESTYLE
-            varying vec3 vLnAxisA; varying vec3 vLnAxisB;
+            varying vec3 vLnAxisA; varying vec3 vLnAxisB; varying vec3 vLnOrigin;
           #endif`,
           CUSTOM_VERTEX_MAIN_END: `#ifdef LINESTYLE
             vLnAxisA = (finalWorld * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
             vLnAxisB = (finalWorld * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+            vLnOrigin = finalWorld[3].xyz;               // the facade unit's own origin
           #endif`
         };
       }
@@ -105,7 +109,7 @@
         CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef LINESTYLE
           uniform sampler2D lnFace0; uniform sampler2D lnFace1; uniform sampler2D lnFace2;
           uniform sampler2D lnFace3; uniform sampler2D lnFace4; uniform sampler2D lnFace5;
-          varying vec3 vLnAxisA; varying vec3 vLnAxisB;
+          varying vec3 vLnAxisA; varying vec3 vLnAxisB; varying vec3 vLnOrigin;
 
           // Six square views from the probe (+X -X +Y -Y +Z -Z). Each face has a
           // forward F and up U; right = cross(F, U). Matches the cameras in lines.js.
@@ -164,6 +168,42 @@
             float fi = lnLineC(x / sF, fwx / sF, halfW) * (1.0 - smoothstep(0.5, 1.0, f));
             return max(c, fi);
           }
+          // Experiment B: glyphs. Each cell of the glass shows one mark picked by
+          // the reflection tone at the cell's centre (one value per cell, like ASCII).
+          // Marks are drawn in pixels so their line weight stays constant.
+          float lnSeg(vec2 p, vec2 a, vec2 b) {
+            vec2 pa = p - a, ba = b - a;
+            float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+            return length(pa - ba * h);
+          }
+          // k: 0 blank · 1 dot · 2 dash · 3 slash · 4 plus · 5 cross · 6 asterisk
+          //    7 hash · 8 boxed cross (tile)
+          float lnGlyphInk(float k, vec2 g, vec2 s, float w) {
+            if (k < 0.5) return 0.0;
+            vec2 p = (g - 0.5) * s;                 // pixels from the cell centre
+            vec2 e = 0.32 * s;                      // half size of the mark
+            if (k < 1.5) { float rr = max(w * 1.3, 0.9); return 1.0 - smoothstep(rr - 0.5, rr + 0.5, length(p)); }
+            float d = 1e5;
+            vec2 h1 = vec2(-e.x, 0.0), h2 = vec2(e.x, 0.0), v1 = vec2(0.0, -e.y), v2 = vec2(0.0, e.y);
+            if (k < 2.5) d = lnSeg(p, h1, h2);
+            else if (k < 3.5) d = lnSeg(p, -e, e);
+            else if (k < 4.5) d = min(lnSeg(p, h1, h2), lnSeg(p, v1, v2));
+            else if (k < 5.5) d = min(lnSeg(p, -e, e), lnSeg(p, vec2(-e.x, e.y), vec2(e.x, -e.y)));
+            else if (k < 6.5) d = min(min(lnSeg(p, -e, e), lnSeg(p, vec2(-e.x, e.y), vec2(e.x, -e.y))), lnSeg(p, h1, h2));
+            else if (k < 7.5) {
+              vec2 q = e * 0.45;
+              d = min(min(lnSeg(p, vec2(-e.x, q.y), vec2(e.x, q.y)), lnSeg(p, vec2(-e.x, -q.y), vec2(e.x, -q.y))),
+                      min(lnSeg(p, vec2(q.x, -e.y), vec2(q.x, e.y)), lnSeg(p, vec2(-q.x, -e.y), vec2(-q.x, e.y))));
+            } else {
+              d = min(min(lnSeg(p, vec2(-e.x, -e.y), vec2(e.x, -e.y)), lnSeg(p, vec2(-e.x, e.y), vec2(e.x, e.y))),
+                      min(lnSeg(p, vec2(-e.x, -e.y), vec2(-e.x, e.y)), lnSeg(p, vec2(e.x, -e.y), vec2(e.x, e.y))));
+              d = min(d, min(lnSeg(p, -e, e), lnSeg(p, vec2(-e.x, e.y), vec2(e.x, -e.y))));
+            }
+            return 1.0 - smoothstep(w - 0.5, w + 0.5, d);
+          }
+          // spread n tone steps over the 8 marks
+          float lnGlyphIndex(float i, float n) { return clamp(floor(i * 8.0 / max(n, 1.0) + 0.5), 0.0, 8.0); }
+
           vec3 lnBoxDir(vec3 P, vec3 R) {
             vec3 Rs = R + sign(R + 1e-9) * 1e-5;
             vec3 t1 = (lnBoxMax - P) / Rs, t2 = (lnBoxMin - P) / Rs;
@@ -225,7 +265,7 @@
                 ink = lnHatchL(v, fwv, base, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
                 ink = max(ink, lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3));
                 ink = max(ink, lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2));
-              } else {
+              } else if (lnStyle.x < 1.5) {
                 // ── Hatch (experiment A): tone is stepped into a few levels and each
                 // level ADDS a family of lines of one fixed weight, like a pen drawing:
                 //   1 sparse horizontals · 2 all horizontals · 3 + diagonals
@@ -239,6 +279,30 @@
                 if (lv >= 3.0) ink = max(ink, lnHatchC(d1, fw1, base, t1 * 1.2, w));
                 if (lv >= 4.0) ink = max(ink, lnHatchC(d2, fw2, base, t1 * 1.2, w));
                 if (lv >= 5.0) ink = max(ink, lnHatchC(v, fwv, base, t1 * 0.5, w));
+              } else {
+                // ── Glyphs (experiment B): cells fixed to each facade unit ──
+                // Columns divide the 3.07 m unit (7 ≈ one per pane), rows divide the
+                // 3.5 m floor. One reflection value per cell picks one mark.
+                float w = max(hw, 0.5);
+                float uL = dot(P - vLnOrigin, ax), vL = P.y - vLnOrigin.y;
+                float cw = 3.07 / lnGlyph.x, ch = 3.5 / lnGlyph.y;
+                vec2 gq = vec2(uL / cw + lnGlyph.z, vL / ch);
+                vec2 cell = floor(gq), g = gq - cell;
+                vec2 sc = vec2(1.0 / max(fwidth(gq.x), 1e-5), 1.0 / max(fwidth(gq.y), 1e-5));   // px per cell
+                vec3 Pc = P + ax * ((cell.x + 0.5 - lnGlyph.z) * cw - uL) + vec3(0.0, (cell.y + 0.5) * ch - vL, 0.0);
+                vec3 dcd = lnBoxDir(Pc, R);
+                float rc = lnCube(vec3(dcd.x * lnOpt.y, dcd.y, dcd.z * lnOpt.z));
+                float tc = smoothstep(0.08, 0.65, clamp((1.0 - rc) * lnHatch.y * (0.45 + 0.55 * F), 0.0, 1.0));
+                float n = lnStyle.z;
+                float tf = tc * n, i0 = floor(tf), fr = tf - i0;
+                float mw = lnGlyph.w > 0.001 ? smoothstep(0.5 - lnGlyph.w * 0.5, 0.5 + lnGlyph.w * 0.5, fr) : step(0.5, fr);
+                float ga = lnGlyphInk(lnGlyphIndex(i0, n), g, sc, w);
+                float gb = lnGlyphInk(lnGlyphIndex(min(i0 + 1.0, n), n), g, sc, w);
+                ink = mix(ga, gb, mw);
+                // cells too small to read (zoomed far out): fall back to an even tone
+                ink = mix(ink, tc * 0.55, smoothstep(7.0, 4.0, min(sc.x, sc.y)));
+                // debug 3: show the cell grid
+                if (lnOpt.w > 2.5) ink = mod(cell.x + cell.y, 2.0) * 0.35 + (1.0 - smoothstep(0.5, 1.5, min(min(g.x, 1.0 - g.x) * sc.x, min(g.y, 1.0 - g.y) * sc.y)));
               }
 
               // outlines of what is reflected (edges inside a pane, not between panes)
@@ -246,7 +310,7 @@
               float er = smoothstep(0.05, 0.18, fwidth(r)) * flatN * lnOpt.x;
               ink = max(ink, er);
 
-              outc = (lnOpt.w > 0.5) ? vec3(r) : mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0));
+              outc = (lnOpt.w > 0.5 && lnOpt.w < 2.5) ? vec3(r) : mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0));
             }
             color = vec4(outc, 1.0);
           }
@@ -478,10 +542,15 @@
   bindRange("redge", (v) => v.toFixed(2), (v) => { G.redge = v; });
   bindRange("edge", (v) => v.toFixed(2), (v) => { E.width = v; });
   $("debug").addEventListener("change", (e) => { G.debug = +e.target.value; });
-  const STYLE_NAMES = ["tone-v1", "hatchA"];
+  const STYLE_NAMES = ["tone-v1", "hatchA", "glyphsB"];
   const styleName = () => STYLE_NAMES[G.style] || "style" + G.style;
   $("style").addEventListener("change", (e) => { G.style = +e.target.value; });
   bindRange("levels", (v) => v.toFixed(0), (v) => { G.levels = v; });
+  bindRange("glyphSteps", (v) => v.toFixed(0), (v) => { G.glyphSteps = v; });
+  bindRange("glyphCols", (v) => v.toFixed(0), (v) => { G.glyphCols = v; });
+  bindRange("glyphRows", (v) => v.toFixed(0), (v) => { G.glyphRows = v; });
+  bindRange("glyphOffset", (v) => v.toFixed(2), (v) => { G.glyphOffset = v; });
+  bindRange("glyphBlend", (v) => v.toFixed(2), (v) => { G.glyphBlend = v; });
 
   // Saved view: the camera angle, zoom and centre, so before/after clips match.
   const VIEW_KEY = "plundertectonics_lines_view";

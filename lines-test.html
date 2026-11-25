@@ -19,6 +19,7 @@
     #panel button.on { background: #111; color: #fff; }
     #panel .check { display: flex; align-items: center; gap: 6px; }
     #panel .val { float: right; color: #555; }
+    details { margin-top: 6px; } summary { cursor: pointer; }
     #status { margin-top: 8px; color: #555; white-space: pre-line; }
     #panel.hidden > :not(#hideBtn) { display: none; }
     #hideBtn { position: absolute; top: 6px; right: 6px; border: none !important; flex: none !important; padding: 0 4px !important; }
@@ -42,15 +43,30 @@
         <option value="0">Drawing</option>
         <option value="1">Reflection tone (check)</option>
         <option value="2">See-through (alignment check)</option>
+        <option value="3">Glyph cells (check)</option>
       </select></label>
 
     <label>Reflection style
       <select id="style">
         <option value="0">Tone (v1)</option>
         <option value="1">Hatch (experiment A)</option>
+        <option value="2">Glyphs (experiment B)</option>
       </select></label>
     <label>Hatch tone steps <span class="val" id="levelsVal"></span>
       <input type="range" id="levels" min="2" max="8" step="1" value="5"></label>
+    <details id="glyphOpts">
+      <summary>Glyph settings (experiment B)</summary>
+      <label>Glyph steps <span class="val" id="glyphStepsVal"></span>
+        <input type="range" id="glyphSteps" min="2" max="8" step="1" value="8"></label>
+      <label>Columns per facade unit <span class="val" id="glyphColsVal"></span>
+        <input type="range" id="glyphCols" min="2" max="14" step="1" value="7"></label>
+      <label>Rows per floor <span class="val" id="glyphRowsVal"></span>
+        <input type="range" id="glyphRows" min="2" max="14" step="1" value="7"></label>
+      <label>Column offset <span class="val" id="glyphOffsetVal"></span>
+        <input type="range" id="glyphOffset" min="0" max="1" step="0.05" value="0"></label>
+      <label>Blend between marks <span class="val" id="glyphBlendVal"></span>
+        <input type="range" id="glyphBlend" min="0" max="1" step="0.05" value="0"></label>
+    </details>
 
     <label>Reflection strength <span class="val" id="strengthVal"></span>
       <input type="range" id="strength" min="0" max="3" step="0.05" value="1.6"></label>
