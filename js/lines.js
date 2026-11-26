@@ -18,7 +18,8 @@
   const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false, antialias: false });
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   let quality = 1;
-  const pxScale = () => quality * dpr;                    // device pixels per CSS pixel
+  let pxOverride = null;                                  // set while rendering offline
+  const pxScale = () => pxOverride !== null ? pxOverride : quality * dpr;   // device pixels per CSS pixel
   const applyQuality = () => { engine.setHardwareScalingLevel(1 / pxScale()); };
   applyQuality();
 
@@ -603,10 +604,10 @@
     e.preventDefault();
   }, { passive: false });
 
-  let playing = true, secPerTurn = 90, lastT = performance.now();
+  let playing = true, secPerTurn = 90, lastT = performance.now(), offline = false;
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-    if (playing) cam.alpha += (2 * Math.PI / secPerTurn) * dt;
+    if (playing && !offline) cam.alpha += (2 * Math.PI / secPerTurn) * dt;
     const a = engine.getAspectRatio(cam);
     cam.orthoTop = orthoHalf; cam.orthoBottom = -orthoHalf; cam.orthoLeft = -orthoHalf * a; cam.orthoRight = orthoHalf * a;
     cam.panningSensibility = 1400 / orthoHalf;
@@ -614,7 +615,7 @@
   });
 
   // ── Outlines: edge detection on depth + normals ───────────────────────────
-  const gbr = scene.enableGeometryBufferRenderer();
+  let gbr = scene.enableGeometryBufferRenderer();
   const T = BABYLON.GeometryBufferRenderer;
   const depthTex = () => gbr.getGBuffer().textures[gbr.getTextureIndex(T.DEPTH_TEXTURE_TYPE)];
   const normalTex = () => gbr.getGBuffer().textures[gbr.getTextureIndex(T.NORMAL_TEXTURE_TYPE)];
@@ -735,7 +736,7 @@
       a.download = `plundertectonics_lines_${styleName()}_sp${G.spacing}_st${G.strength}_w${G.weight}_${canvas.width}x${canvas.height}_${Date.now()}.webm`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      recorder = null; $("recBtn").textContent = "Record"; $("recBtn").classList.remove("on");
+      recorder = null; $("recBtn").textContent = "Record live"; $("recBtn").classList.remove("on");
     };
     if (!playing) $("playBtn").click();
     recorder.start(250);
@@ -743,17 +744,175 @@
     setTimeout(() => { if (recorder) recorder.stop(); }, secs * 1000);
   });
 
+  // ── Offline render (step 1): every frame rendered at full quality, however
+  // long it takes, at a fixed time step, then encoded to MP4 (WebCodecs) or
+  // saved as numbered PNG frames. Optional 2× supersampling: the frame is drawn
+  // at twice the size and scaled down, which smooths every line.
+  const OUT_SIZES = { "1080": [1920, 1080], "1440": [2560, 1440], "2160": [3840, 2160] };
+  const BITRATES = { "1080": 30e6, "1440": 45e6, "2160": 90e6 };
+  let cancelOffline = false;
+
+  // keep the edge-detection buffers the same size as the frame
+  function refreshGbr() {
+    const t = gbr.getGBuffer().textures[0];
+    const sz = t.getSize();
+    if (sz.width !== engine.getRenderWidth() || sz.height !== engine.getRenderHeight()) {
+      scene.disableGeometryBufferRenderer();
+      gbr = scene.enableGeometryBufferRenderer();
+    }
+  }
+  async function waitReady() { await scene.whenReadyAsync(); for (let i = 0; i < 3; i++) scene.render(); }
+
+  // shared setup/teardown around an offline job
+  async function beginOffline(w, h, ss, detail) {
+    offline = true; cancelOffline = false;
+    engine.stopRenderLoop(loop);
+    const prev = { hsl: engine.getHardwareScalingLevel(), samples: edges.samples };
+    engine.setHardwareScalingLevel(1);
+    engine.setSize(w * ss, h * ss);
+    // detail "same": lines keep the look of the preview, just sharper
+    // detail "fine": lines are sized in output pixels, so a bigger frame holds more of them
+    const cssH = canvas.clientHeight || h;
+    pxOverride = detail === "same" ? (h / cssH) * ss : ss;
+    edges.samples = ss > 1 ? 1 : 4;                      // supersampling already smooths
+    refreshGbr();
+    await waitReady();
+    const out = document.createElement("canvas"); out.width = w; out.height = h;
+    const ctx = out.getContext("2d", { alpha: false });
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    return { prev, out, ctx };
+  }
+  function endOffline(job) {
+    pxOverride = null;
+    edges.samples = job.prev.samples;
+    engine.setHardwareScalingLevel(job.prev.hsl);
+    engine.resize();
+    refreshGbr();
+    offline = false; lastT = performance.now();
+    engine.runRenderLoop(loop);
+  }
+  function grab(job) {                                    // render one frame into the output canvas
+    scene.render();
+    job.ctx.drawImage(canvas, 0, 0, job.out.width, job.out.height);
+  }
+  function fileBase(w, h, ss) {
+    return `plundertectonics_lines_${styleName()}_sp${G.spacing}_st${G.strength}_w${G.weight}_${w}x${h}${ss > 1 ? "_ss" + ss : ""}`;
+  }
+  function download(blob, name) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("couldn't load " + src)); document.head.appendChild(s); });
+  }
+
+  async function renderOffline() {
+    const [w, h] = OUT_SIZES[$("outSize").value];
+    const ss = +$("outSS").value, fps = +$("outFps").value, detail = $("outDetail").value, fmt = $("outFormat").value;
+    const lenSel = $("outLen").value;
+    const secs = lenSel === "full" ? secPerTurn : +lenSel;
+    const frames = Math.round(secs * fps);
+    const dAlpha = (2 * Math.PI / secPerTurn) / fps;
+    const alpha0 = cam.alpha;
+    let dir = null, encoder = null, muxer = null;
+
+    if (fmt === "png") {
+      try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); }
+      catch (e) { status("Frame export cancelled."); return; }
+    } else {
+      if (typeof VideoEncoder === "undefined") { status("This browser can't encode video here. Choose PNG frames."); return; }
+      if (typeof Mp4Muxer === "undefined") {
+        status("Loading the MP4 writer…");
+        try { await loadScript("https://cdn.jsdelivr.net/npm/mp4-muxer@5/build/mp4-muxer.min.js"); }
+        catch (e) { status("Couldn't load the MP4 writer (offline?). Choose PNG frames."); return; }
+      }
+      const cfg = { codec: h > 1440 ? "avc1.640033" : "avc1.640032", width: w, height: h, bitrate: BITRATES[$("outSize").value],
+                    framerate: fps, latencyMode: "quality", avc: { format: "avc" } };
+      if (!(await VideoEncoder.isConfigSupported(cfg)).supported) { status("H.264 at this size isn't supported here. Try a smaller size or PNG frames."); return; }
+      muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: fps }, fastStart: "in-memory" });
+      let encErr = null;
+      encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { encErr = e; } });
+      encoder.configure(cfg);
+      encoder._err = () => encErr;
+    }
+
+    $("renderBtn").textContent = "Cancel"; $("renderBtn").classList.add("on");
+    const job = await beginOffline(w, h, ss, detail);
+    const t0 = performance.now();
+    try {
+      for (let i = 0; i < frames; i++) {
+        if (cancelOffline) break;
+        cam.alpha = alpha0 + i * dAlpha;
+        grab(job);
+        if (encoder) {
+          if (encoder._err()) throw encoder._err();
+          const vf = new VideoFrame(job.out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+          encoder.encode(vf, { keyFrame: i % (fps * 2) === 0 });
+          vf.close();
+          while (encoder.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 5));
+        } else {
+          const blob = await new Promise((r) => job.out.toBlob(r, "image/png"));
+          const fh = await dir.getFileHandle(`frame_${String(i).padStart(5, "0")}.png`, { create: true });
+          const ws = await fh.createWritable(); await ws.write(blob); await ws.close();
+        }
+        if (i % 3 === 0) {
+          const el = (performance.now() - t0) / 1000, left = el / (i + 1) * (frames - i - 1);
+          status(`Rendering frame ${i + 1} of ${frames} · ${w}×${h}${ss > 1 ? " (2× supersampled)" : ""}\nabout ${Math.ceil(left)} s left`);
+          await new Promise((r) => setTimeout(r, 0));        // let the page breathe
+        }
+      }
+      if (encoder) {
+        status("Finishing the video file…");
+        await encoder.flush(); encoder.close(); muxer.finalize();
+        if (!cancelOffline) download(new Blob([muxer.target.buffer], { type: "video/mp4" }), fileBase(w, h, ss) + `_${fps}fps_${Date.now()}.mp4`);
+      }
+      status(cancelOffline ? "Render cancelled." : `Done: ${frames} frames${dir ? " saved to the folder you chose" : ""}.`);
+    } catch (e) {
+      console.error(e); status("Render failed: " + e.message);
+    } finally {
+      cam.alpha = alpha0;
+      endOffline(job);
+      $("renderBtn").textContent = "Render video"; $("renderBtn").classList.remove("on");
+    }
+  }
+
+  async function saveStill() {
+    const [w, h] = OUT_SIZES[$("outSize").value];
+    const ss = +$("outSS").value, detail = $("outDetail").value;
+    const job = await beginOffline(w, h, ss, detail);
+    try {
+      grab(job);
+      const blob = await new Promise((r) => job.out.toBlob(r, "image/png"));
+      download(blob, fileBase(w, h, ss) + `_still_${Date.now()}.png`);
+      status(`Saved a ${w}×${h} still.`);
+    } finally { endOffline(job); }
+  }
+
+  $("renderBtn").addEventListener("click", () => { if (offline) { cancelOffline = true; return; } renderOffline(); });
+  $("stillBtn").addEventListener("click", () => { if (!offline) saveStill(); });
+
+  // dashed guide showing what a 16:9 output frame will contain
+  function placeGuide() {
+    const g = $("frameGuide"), W = window.innerWidth, H = window.innerHeight;
+    const fw = H * 16 / 9;
+    g.style.width = fw + "px"; g.style.height = H + "px"; g.style.left = (W - fw) / 2 + "px"; g.style.top = "0px";
+  }
+  $("showGuide").addEventListener("change", (e) => { $("frameGuide").style.display = e.target.checked ? "block" : "none"; placeGuide(); });
+  window.addEventListener("resize", placeGuide);
+
   window.lines = { scene, engine, cam, gbr, probe, G, E, meshes, getZoom: () => orthoHalf, setZoom: (z) => { orthoHalf = z; } };   // for debugging
 
   status("Compiling shaders…");
   scene.executeWhenReady(() => {
     setInterval(() => {
+      if (offline) return;
       status(`${engine.getFps().toFixed(0)} fps · ${canvas.width}×${canvas.height} px\n` +
              `Drag to turn · right-drag to pan · scroll to zoom`);
     }, 500);
   });
-  engine.runRenderLoop(() => scene.render());
-  window.addEventListener("resize", () => engine.resize());
+  const loop = () => scene.render();
+  engine.runRenderLoop(loop);
+  window.addEventListener("resize", () => { if (!offline) engine.resize(); });
 })().catch((e) => {
   console.error(e);
   document.getElementById("status").textContent = "Error: " + e.message + " (see browser console)";

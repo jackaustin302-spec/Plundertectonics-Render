@@ -10,7 +10,8 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font: 12px/1.4 system-ui, sans-serif; color: #111; }
     #c { width: 100%; height: 100%; display: block; outline: none; }
     #panel { position: absolute; top: 12px; left: 12px; width: 230px; background: rgba(255,255,255,0.92);
-             border: 1px solid #111; padding: 10px 12px; }
+             border: 1px solid #111; padding: 10px 12px;
+             max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
     #panel h1 { font-size: 13px; margin: 0 0 8px; letter-spacing: 0.02em; }
     #panel label { display: block; margin: 6px 0 2px; }
     #panel input[type=range] { width: 100%; }
@@ -27,6 +28,7 @@
 </head>
 <body>
   <canvas id="c"></canvas>
+  <div id="frameGuide" style="display:none; position:absolute; pointer-events:none; border:1px dashed #c8471f; box-sizing:border-box;"></div>
   <div id="panel">
     <button id="hideBtn" title="Hide panel">–</button>
     <h1>Line drawing · experiments · SE axon</h1>
@@ -117,8 +119,8 @@
       <button id="saveView">Save view</button>
       <button id="goView">Go to saved</button>
     </div>
-    <div class="row">
-      <button id="recBtn">Record</button>
+    <div class="row" title="Live screen recording (quick, limited by speed)">
+      <button id="recBtn">Record live</button>
       <select id="recLen">
         <option value="5">5 s</option>
         <option value="10" selected>10 s</option>
@@ -126,6 +128,44 @@
         <option value="full">1 full turn</option>
       </select>
     </div>
+    <details id="outOpts" open>
+      <summary>High-quality render (step 1)</summary>
+      <label>Size
+        <select id="outSize">
+          <option value="1080">1920 × 1080</option>
+          <option value="1440">2560 × 1440</option>
+          <option value="2160" selected>3840 × 2160 (4K)</option>
+        </select></label>
+      <label>Supersampling
+        <select id="outSS">
+          <option value="1">Off</option>
+          <option value="2" selected>2× (smoother lines)</option>
+        </select></label>
+      <label>Line detail
+        <select id="outDetail">
+          <option value="same" selected>Same look as preview, sharper</option>
+          <option value="fine">Finer: more lines in a bigger frame</option>
+        </select></label>
+      <div class="row">
+        <select id="outFps"><option value="30" selected>30 fps</option><option value="60">60 fps</option></select>
+        <select id="outLen">
+          <option value="5">5 s</option>
+          <option value="10" selected>10 s</option>
+          <option value="30">30 s</option>
+          <option value="full">1 full turn</option>
+        </select>
+      </div>
+      <label>Format
+        <select id="outFormat">
+          <option value="mp4" selected>MP4 video</option>
+          <option value="png">PNG frames to a folder</option>
+        </select></label>
+      <div class="row">
+        <button id="renderBtn">Render video</button>
+        <button id="stillBtn">Save still</button>
+      </div>
+      <label class="check"><input type="checkbox" id="showGuide"> Show 16:9 output frame</label>
+    </details>
     <div id="status">Loading…</div>
   </div>
   <script>document.write('<script src="js/lines.js?v=' + Date.now() + '"><\/script>');</script>
