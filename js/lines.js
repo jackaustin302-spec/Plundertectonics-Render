@@ -44,8 +44,16 @@
     // step 2: detail levels. unitPx = how many line-pixels one 3.07 m facade unit is
     // wide on screen (one value for the whole frame, so every unit is at the same level)
     lod: 0, unitPx: 50, lodClose: 50, lodFar: 14,
-    floorLines: 0.45, joints: 0.6, creases: 0.35, streaks: 1.2
+    floorLines: 0.45, joints: 0.6, creases: 0.35, streaks: 1.2,
+    // step 4: night. Everything below is set by js/night.js, which loads only when
+    // night is switched on; with nightOn false the shaders compile exactly as before.
+    nightOn: false, nightGlobal: 0,
+    nt: { prog: 0, S: 0, tau: 1.4, led: 1, interior: 0, idle: 0.06, ghost: 0.6, sigma: -1,
+          tStars: 0, tRadar: 0, tPing: 0, tSlice: 0, theta0: 0, omega: 0.85, starSpread: 6,
+          paper: [0.03, 0.035, 0.05], ink: [0.34, 0.32, 0.29] },
+    center: [0, 0, 0, 1]
   };
+  const EXT = [];                                       // extensions (night.js) hook in here
   let INK = [0.07, 0.08, 0.075];
   const INK_BLACK = [0.07, 0.08, 0.075], INK_GREEN = [0x1f / 255, 0x3a / 255, 0x2e / 255];
 
@@ -100,13 +108,13 @@
   // kind: 0 paper · 1 glass · 2 ink · 10 probe building · 11 probe flat tone
   class LinePlugin extends BABYLON.MaterialPluginBase {
     constructor(material, kind, tone, cat, unitH) {
-      super(material, "LineStyle", 200, { LINESTYLE: false });
+      super(material, "LineStyle", 200, { LINESTYLE: false, LNNIGHT: false });
       this.kind = kind; this.tone = tone === undefined ? 1 : tone;
       this.cat = cat || 0;          // what this surface is, for the reflection capture (colour)
       this.unitH = unitH || 0;      // glass of a facade unit: its floor height (3.5 or 4.0 m)
       this._enable(true);
     }
-    prepareDefines(defines) { defines.LINESTYLE = true; }
+    prepareDefines(defines) { defines.LINESTYLE = true; defines.LNNIGHT = !!G.nightOn && this.kind < 9.5; }
     isCompatible(lang) { return lang === BABYLON.ShaderLanguage.GLSL; }
     getClassName() { return "LinePlugin"; }
     getSamplers(samplers) { for (let i = 0; i < 6; i++) samplers.push("lnFace" + i); samplers.push("lnPal"); }
@@ -121,13 +129,18 @@
           { name: "lnStyle", size: 4, type: "vec4" }, { name: "lnGlyph", size: 4, type: "vec4" },
           { name: "lnColor", size: 4, type: "vec4" },
           { name: "lnLod", size: 4, type: "vec4" }, { name: "lnLod2", size: 4, type: "vec4" },
-          { name: "lnUnit", size: 4, type: "vec4" }
+          { name: "lnUnit", size: 4, type: "vec4" },
+          { name: "lnNight", size: 4, type: "vec4" }, { name: "lnNight2", size: 4, type: "vec4" },
+          { name: "lnSeq", size: 4, type: "vec4" }, { name: "lnSeq2", size: 4, type: "vec4" },
+          { name: "lnCenter", size: 4, type: "vec4" }, { name: "lnNP", size: 3, type: "vec3" }, { name: "lnNI", size: 3, type: "vec3" }
         ],
         fragment: `#ifdef LINESTYLE
           uniform float lnKind; uniform float lnTone; uniform vec3 lnView; uniform vec3 lnProbePos;
           uniform vec3 lnBoxMin; uniform vec3 lnBoxMax; uniform vec3 lnSun; uniform vec4 lnHatch;
           uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle; uniform vec4 lnGlyph; uniform vec4 lnColor;
           uniform vec4 lnLod; uniform vec4 lnLod2; uniform vec4 lnUnit;
+          uniform vec4 lnNight; uniform vec4 lnNight2; uniform vec4 lnSeq; uniform vec4 lnSeq2;
+          uniform vec4 lnCenter; uniform vec3 lnNP; uniform vec3 lnNI;
         #endif`
       };
     }
@@ -157,7 +170,18 @@
       // x: is a facade-unit pane · y: floor height used by the cell grid (3.5 = as before
       // unless detail levels are on) · z: unit width
       const isU = this.unitH > 0 ? 1 : 0;
-      ubo.updateFloat4("lnUnit", isU, (isU && G.lod) ? this.unitH : 3.5, 3.07, 0);
+      ubo.updateFloat4("lnUnit", isU, (isU && G.lod) ? this.unitH : 3.5, 3.07, this.unitH || 3.5);
+      // step 4, night (only read by shaders compiled with LNNIGHT)
+      const n = G.nt;
+      // x: sunset progress · y: sequence time (s) · z: afterglow (s) · w: LED brightness
+      ubo.updateFloat4("lnNight", n.prog, n.S, n.tau, n.led);
+      // x: interior lights lit share · y: idle glow · z: refraction ghosts · w: radar direction
+      ubo.updateFloat4("lnNight2", n.interior, n.idle, n.ghost, n.sigma);
+      ubo.updateFloat4("lnSeq", n.tStars, n.tRadar, n.tPing, n.tSlice);
+      ubo.updateFloat4("lnSeq2", n.theta0, n.omega, n.starSpread, 0);
+      ubo.updateFloat4("lnCenter", G.center[0], G.center[1], G.center[2], G.center[3]);
+      ubo.updateFloat3("lnNP", n.paper[0], n.paper[1], n.paper[2]);
+      ubo.updateFloat3("lnNI", n.ink[0], n.ink[1], n.ink[2]);
       ubo.setTexture("lnPal", G.palTex || G.blank);
       // only the glass reads the probe; everything else gets a blank texture so a
       // probe face is never read while it is being drawn into
@@ -408,12 +432,94 @@
           }
           // a line of constant pixel width at distance dpx (pixels)
           float lnPxLine(float dpx, float halfW) { return 1.0 - smoothstep(halfW - 0.5, halfW + 0.5, dpx); }
+
+          // ── Step 4: night (compiled only with LNNIGHT) ──────────────────────────
+          #ifdef LNNIGHT
+          // P7 phosphor, two layers: a quick blue-white flash and a long yellow-green
+          // afterglow. dt = seconds since the star / beam / ring / plane passed this
+          // point. Worked out from the clock alone (no stored frames), so scrubbing
+          // the timeline and offline renders always match.
+          void lnP7(float dt, float amp, float tauG, inout float fl, inout float gl) {
+            if (dt < 0.0) return;
+            fl = max(fl, amp * exp(-dt / 0.09));
+            gl = max(gl, amp * exp(-dt / max(tauG, 0.01)));
+          }
+          // all LED events of the sequence at strip point p (key = which strip)
+          void lnLedEvents(vec3 p, vec2 key, out float fl, out float gl) {
+            fl = 0.0; gl = 0.0;
+            float S = lnNight.y, tau = lnNight.z;
+            float yTop = lnCenter.w, yBot = lnCenter.y;
+            // 1 · falling stars: each strip gets its own start time and speed, so the
+            //     sweep down the towers is uneven; the afterglow draws the tail
+            float tS = lnSeq.x;
+            if (S > tS) {
+              float k1 = lnHash(vec3(key, 3.1)), k2 = lnHash(vec3(key, 5.3)), k3 = lnHash(vec3(key, 8.7));
+              float v = mix(22.0, 48.0, k2);
+              float d0 = k1 * lnSeq2.z;
+              lnP7((S - tS - d0) - (yTop - p.y) / v, 1.0, tau * 0.4, fl, gl);
+              if (k3 > 0.55) {
+                float v2 = mix(18.0, 40.0, k3);
+                lnP7((S - tS - d0 - 1.5 - k3 * 3.0) - (yTop - p.y) / v2, 0.75, tau * 0.4, fl, gl);
+              }
+            }
+            // 2 · radar: one full rotation, against the camera's turn
+            float tR = lnSeq.y;
+            if (S > tR) {
+              float az = atan(p.z - lnCenter.z, p.x - lnCenter.x);
+              float dA = mod(lnNight2.w * (az - lnSeq2.x), 6.2831853);
+              float dtR = (S - tR) - dA / max(lnSeq2.y, 0.01);
+              float amp = 1.0, tg = tau;
+              // contacts: a few spots that keep glowing much longer after the beam passes
+              for (int k = 0; k < 7; k++) {
+                float fk = float(k);
+                float ca = fk * 0.9 + 0.4, cy = mix(yBot, yTop, 0.12 + fk * 0.12);
+                vec3 c = vec3(lnCenter.x + cos(ca) * 38.0, cy, lnCenter.z + sin(ca) * 38.0);
+                float dd = length((p - c) * vec3(1.0, 0.7, 1.0));
+                float m = 1.0 - smoothstep(6.0, 12.0, dd);
+                amp = max(amp, 1.0 + 0.4 * m); tg = max(tg, mix(tau, tau * 5.0, m));
+              }
+              lnP7(dtR, amp, tg, fl, gl);
+            }
+            // 3 · pings: rings expand from a point on the plaza and climb the facades
+            float tP = lnSeq.z;
+            if (S > tP) {
+              vec3 src = vec3(lnCenter.x + 70.0, yBot - 20.0, lnCenter.z + 60.0);
+              float d = distance(p, src);
+              float att = 1.0 - 0.45 * smoothstep(80.0, 320.0, d);
+              for (int k = 0; k < 3; k++) lnP7((S - tP - float(k) * 3.4) - d / 30.0, att, tau, fl, gl);
+            }
+            // 4 · volumetric slices: three planes pass through the building; the last
+            //     is level and rises to the top, which ends the sequence
+            float tL = lnSeq.w;
+            if (S > tL) {
+              vec3 c = vec3(lnCenter.x, 0.5 * (yBot + yTop), lnCenter.z);
+              vec3 n0 = normalize(vec3(0.62, 0.55, 0.56)), n1 = normalize(vec3(-0.70, 0.38, 0.60));
+              float q0 = dot(p - c, n0), q1 = dot(p - c, n1);
+              lnP7((S - tL) - (q0 + 110.0) / 220.0 * 9.0, 1.0, tau, fl, gl);
+              lnP7((S - tL - 5.5) - (110.0 - q1) / 220.0 * 9.0, 1.0, tau, fl, gl);
+              lnP7((S - tL - 11.0) - (p.y - yBot) / (yTop - yBot) * 12.0, 1.0, tau * 1.2, fl, gl);
+            }
+          }
+          // day drawing → night drawing: light paper becomes dark, dark ink becomes a
+          // dim warm grey; a little of the original colour is kept
+          vec3 lnNightMap(vec3 c) {
+            float L = dot(c, vec3(0.299, 0.587, 0.114));
+            return mix(lnNP, lnNI, 1.0 - L) + (c - L) * 0.22;
+          }
+          #endif
         #endif`,
         CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `#ifdef LINESTYLE
           {
             vec3 P = vPositionW;
             vec3 N = normalize(normalW);
             vec3 outc = vec3(1.0);
+            vec3 lnEmit = vec3(0.0);                  // night: light added after the night map
+            float lnNl = 0.0;                         // night: how far night has reached this point
+            #ifdef LNNIGHT
+              // the sunset climbs: lower floors fall into shadow first
+              float yN = clamp((P.y - lnCenter.y) / max(lnCenter.w - lnCenter.y, 1.0), 0.0, 1.0);
+              lnNl = smoothstep(yN - 0.12, yN + 0.04, lnNight.x * 1.2 - 0.06);
+            #endif
 
             if (lnKind > 9.5) {
               // ── Reflection probe pass: a simple toned city ──
@@ -611,7 +717,44 @@
                 vec3 lc = vec3(0.35, 0.55, 1.0) * wC + vec3(0.25, 0.75, 0.35) * wM + vec3(1.0, 0.55, 0.15) * wF;
                 outc = mix(mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0)), lc, lnUnit.x > 0.5 ? 0.45 : 0.0);
               }
+              #ifdef LNNIGHT
+                // reflections fade as the light goes
+                outc = mix(outc, vec3(1.0), 0.85 * lnNl);
+                if (lnUnit.x > 0.5) {
+                  vec3 nA = normalize(vec3(vLnAxisA.x, 0.0, vLnAxisA.z) + 1e-6);
+                  vec3 nB = normalize(vec3(vLnAxisB.x, 0.0, vLnAxisB.z) + 1e-6);
+                  float xn = dot(P - vLnOrigin, nA), yn = P.y - vLnOrigin.y;
+                  float Hn = lnUnit.w;
+                  // warm interior lights: units switch on one by one, spottily, with a
+                  // short flicker; brightest mid-floor, dimmer near the slabs
+                  float hu = lnHash(vec3(floor(vLnOrigin.xz * 2.0 + 0.5), floor(vLnOrigin.y + 0.5)));
+                  float over = lnNight2.x - hu * 0.999;
+                  if (over > 0.0) {
+                    float flick = over < 0.02 ? step(0.45, lnHash(vec3(hu * 91.0, floor(lnNight.y * 18.0), 2.0))) : 1.0;
+                    float prof = 0.55 + 0.45 * sin(3.14159 * clamp(-yn / Hn, 0.0, 1.0));
+                    lnEmit += vec3(1.0, 0.64, 0.26) * 0.11 * prof * flick * lnNl;
+                  }
+                  // the LED strip at the ridge, seen through the convex pane, with
+                  // shifted copies in the angled panes either side (they move as the
+                  // camera turns) and a soft spill of light on the glass
+                  vec3 sp = vLnOrigin + nA * 1.535 + nB * 0.2; sp.y = P.y;
+                  float fl, gl;
+                  lnLedEvents(sp, floor(sp.xz * 2.0 + 0.5), fl, gl);
+                  float fwx = max(fwidth(xn), 1e-5);
+                  float dx = abs(xn - 1.535);
+                  float core = lnPxLine(dx / fwx, max(0.04 / fwx, 0.6));
+                  float io = dot(normalize(lnView), nA);
+                  float o1 = 0.5 + 0.3 * io, o2 = 0.5 - 0.3 * io, wg = max(0.1, 1.5 * fwx);
+                  float gh = (exp(-pow((xn - 1.535 - o1) / wg, 2.0)) + exp(-pow((xn - 1.535 + o2) / wg, 2.0))) * 0.45 * lnNight2.z;
+                  float halo = exp(-pow(dx / 0.6, 2.0)) * 0.18;
+                  vec3 col = vec3(0.80, 0.88, 1.0) * fl + vec3(0.62, 0.86, 0.20) * gl + vec3(0.22, 0.40, 0.12) * lnNight2.y;
+                  lnEmit += col * (core + gh + halo) * lnNight.w * lnNl;
+                }
+              #endif
             }
+            #ifdef LNNIGHT
+              if (lnKind < 9.5) outc = mix(outc, lnNightMap(outc), lnNl) + lnEmit;
+            #endif
             color = vec4(outc, 1.0);
           }
         #endif`
@@ -619,12 +762,14 @@
     }
   }
 
+  const LINE_MATS = [];
   function lineMat(name, kind, tone, cat, unitH) {
     const m = new BABYLON.StandardMaterial(name, scene);
     m.disableLighting = true;
     m.backFaceCulling = true;
     m.transparencyMode = BABYLON.Material.MATERIAL_OPAQUE;
     m.lnPlugin = new LinePlugin(m, kind, tone, cat, unitH);
+    LINE_MATS.push(m);
     return m;
   }
 
@@ -684,6 +829,7 @@
   const bldg = boundsOf(towers.length ? towers : meshes);
   const siteMeshes = meshes.filter((m) => m._part === "site");
   const ground = boundsOf(siteMeshes.length ? siteMeshes : meshes);
+  G.center = [bldg.center.x, bldg.min.y, bldg.center.z, bldg.max.y];   // night: plan centre, base, top
 
   // ── Reflection probe: the city WITHOUT the towers, toned for hatching ─────
   // The scene doesn't move, so this renders once; turning the camera only
@@ -781,6 +927,7 @@
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
     if (playing && !offline) cam.alpha += (2 * Math.PI / secPerTurn) * dt;
+    for (const x of EXT) if (x.beforeRender) x.beforeRender(offline ? 0 : dt, offline);
     const a = engine.getAspectRatio(cam);
     cam.orthoTop = orthoHalf; cam.orthoBottom = -orthoHalf; cam.orthoLeft = -orthoHalf * a; cam.orthoRight = orthoHalf * a;
     cam.panningSensibility = 1400 / orthoHalf;
@@ -850,7 +997,9 @@
   edges.onApply = (eff) => {
     eff.setFloat2("lnTexel", 1 / edges.width, 1 / edges.height);
     eff.setFloat4("lnEdge", E.width * pxScale(), E.depthTh, E.normalCos, gbr.normalsAreUnsigned ? 1 : 0);
-    eff.setFloat3("lnInk", INK[0], INK[1], INK[2]);
+    // night: outlines turn from ink to a dim warm grey as the sun goes
+    const nk = G.nightOn ? G.nightGlobal : 0, NI = G.nt.ink;
+    eff.setFloat3("lnInk", INK[0] + (NI[0] - INK[0]) * nk, INK[1] + (NI[1] - INK[1]) * nk, INK[2] + (NI[2] - INK[2]) * nk);
     // step 2: fade out outlines of sub-pixel features as the view reaches the far level
     const farE = G.lod ? 1 - smoothstep(G.lodFar, G.lodFar * 2, G.unitPx) : 0;
     eff.setFloat4("lnEdge2", farE, 6.0, 2.5, 0);
@@ -873,7 +1022,7 @@
   $("debug").addEventListener("change", (e) => { G.debug = +e.target.value; });
   const STYLE_NAMES = ["tone-v1", "hatchA", "glyphsB"];
   const COLOUR_NAMES = ["", "_greens", "_colourC"];
-  const styleName = () => (STYLE_NAMES[G.style] || "style" + G.style) + COLOUR_NAMES[G.colour] + (G.lod ? "_lod" : "");
+  const styleName = () => (STYLE_NAMES[G.style] || "style" + G.style) + COLOUR_NAMES[G.colour] + (G.lod ? "_lod" : "") + (G.nightOn ? "_night" : "");
   $("style").addEventListener("change", (e) => { G.style = +e.target.value; });
   bindRange("levels", (v) => v.toFixed(0), (v) => { G.levels = v; });
   bindRange("glyphSteps", (v) => v.toFixed(0), (v) => { G.glyphSteps = v; });
@@ -1017,11 +1166,13 @@
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("couldn't load " + src)); document.head.appendChild(s); });
   }
 
-  async function renderOffline() {
+  // opts (from night.js): { secs, label } — render a set length, e.g. the whole night sequence
+  async function renderOffline(opts) {
+    opts = opts || {};
     const [w, h] = OUT_SIZES[$("outSize").value];
     const ss = +$("outSS").value, fps = +$("outFps").value, detail = $("outDetail").value, fmt = $("outFormat").value;
     const lenSel = $("outLen").value;
-    const secs = lenSel === "full" ? secPerTurn : +lenSel;
+    const secs = opts.secs || (lenSel === "full" ? secPerTurn : +lenSel);
     const frames = Math.round(secs * fps);
     const dAlpha = (2 * Math.PI / secPerTurn) / fps;
     const alpha0 = cam.alpha;
@@ -1050,10 +1201,12 @@
     $("renderBtn").textContent = "Cancel"; $("renderBtn").classList.add("on");
     const job = await beginOffline(w, h, ss, detail);
     const t0 = performance.now();
+    for (const x of EXT) if (x.offlineStart) x.offlineStart(opts);
     try {
       for (let i = 0; i < frames; i++) {
         if (cancelOffline) break;
         cam.alpha = alpha0 + i * dAlpha;
+        for (const x of EXT) if (x.offlineFrame) x.offlineFrame(i, fps);
         grab(job);
         if (encoder) {
           if (encoder._err()) throw encoder._err();
@@ -1075,13 +1228,14 @@
       if (encoder) {
         status("Finishing the video file…");
         await encoder.flush(); encoder.close(); muxer.finalize();
-        if (!cancelOffline) download(new Blob([muxer.target.buffer], { type: "video/mp4" }), fileBase(w, h, ss) + `_${fps}fps_${Date.now()}.mp4`);
+        if (!cancelOffline) download(new Blob([muxer.target.buffer], { type: "video/mp4" }), fileBase(w, h, ss) + (opts.label || "") + `_${fps}fps_${Date.now()}.mp4`);
       }
       status(cancelOffline ? "Render cancelled." : `Done: ${frames} frames${dir ? " saved to the folder you chose" : ""}.`);
     } catch (e) {
       console.error(e); status("Render failed: " + e.message);
     } finally {
       cam.alpha = alpha0;
+      for (const x of EXT) if (x.offlineEnd) x.offlineEnd();
       endOffline(job);
       $("renderBtn").textContent = "Render video"; $("renderBtn").classList.remove("on");
     }
@@ -1100,6 +1254,12 @@
   }
 
   $("renderBtn").addEventListener("click", () => { if (offline) { cancelOffline = true; return; } renderOffline(); });
+  // night.js starts its sequence render through this; the same button then cancels it
+  async function renderSequence(secs, label) {
+    if (offline) { cancelOffline = true; return; }
+    $("renderBtn").textContent = "Cancel";
+    await renderOffline({ secs, label });
+  }
   // Tiled still for print (step 2): the picture is drawn as 1920×1080 pieces, each with
   // a 32 px margin so outlines at the seams match, then stitched into one PNG.
   // Line weights and detail levels are worked out for the whole picture, not the piece.
@@ -1153,7 +1313,22 @@
   $("showGuide").addEventListener("change", (e) => { $("frameGuide").style.display = e.target.checked ? "block" : "none"; placeGuide(); });
   window.addEventListener("resize", placeGuide);
 
-  window.lines = { scene, engine, cam, gbr, probe, G, E, meshes, getZoom: () => orthoHalf, setZoom: (z) => { orthoHalf = z; } };   // for debugging
+  window.lines = { scene, engine, cam, gbr, probe, G, E, meshes, getZoom: () => orthoHalf, setZoom: (z) => { orthoHalf = z; },
+    // used by js/night.js
+    EXT, LINE_MATS, edges, bldg, status, renderSequence, isOffline: () => offline, isPlaying: () => playing,
+    secPerTurn: () => secPerTurn };
+
+  // ── Step 4: night. js/night.js is loaded the first time night is switched on ──
+  async function setNight(on) {
+    if (on && !window.LnNight) {
+      status("Loading the night sequence…");
+      try { await loadScript("js/night.js?v=" + Date.now()); }
+      catch (e) { status("Couldn't load js/night.js."); $("night").value = "0"; return; }
+      window.LnNight.init(window.lines);
+    }
+    if (window.LnNight) window.LnNight.setOn(on);
+  }
+  $("night").addEventListener("change", (e) => setNight(e.target.value === "1"));
 
   status("Compiling shaders…");
   scene.executeWhenReady(() => {
