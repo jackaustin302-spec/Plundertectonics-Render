@@ -40,7 +40,11 @@
     // experiment C: colour 0 off (v1) · 1 greens only · 2 full (greens + natural + warm accents)
     colour: 0, tint: 0.5, accents: 0.5, natural: 0.35, glassGreen: 0, sat: 1, structure: 0,
     palTex: null,
-    faces: null
+    faces: null,
+    // step 2: detail levels. unitPx = how many line-pixels one 3.07 m facade unit is
+    // wide on screen (one value for the whole frame, so every unit is at the same level)
+    lod: 0, unitPx: 50, lodClose: 50, lodFar: 14,
+    floorLines: 0.45, joints: 0.6, creases: 0.35, streaks: 1.2
   };
   let INK = [0.07, 0.08, 0.075];
   const INK_BLACK = [0.07, 0.08, 0.075], INK_GREEN = [0x1f / 255, 0x3a / 255, 0x2e / 255];
@@ -95,10 +99,11 @@
   // ── Material plugin: replaces the shading of a StandardMaterial ───────────
   // kind: 0 paper · 1 glass · 2 ink · 10 probe building · 11 probe flat tone
   class LinePlugin extends BABYLON.MaterialPluginBase {
-    constructor(material, kind, tone, cat) {
+    constructor(material, kind, tone, cat, unitH) {
       super(material, "LineStyle", 200, { LINESTYLE: false });
       this.kind = kind; this.tone = tone === undefined ? 1 : tone;
       this.cat = cat || 0;          // what this surface is, for the reflection capture (colour)
+      this.unitH = unitH || 0;      // glass of a facade unit: its floor height (3.5 or 4.0 m)
       this._enable(true);
     }
     prepareDefines(defines) { defines.LINESTYLE = true; }
@@ -114,12 +119,15 @@
           { name: "lnSun", size: 3, type: "vec3" }, { name: "lnHatch", size: 4, type: "vec4" },
           { name: "lnOpt", size: 4, type: "vec4" }, { name: "lnInk", size: 3, type: "vec3" },
           { name: "lnStyle", size: 4, type: "vec4" }, { name: "lnGlyph", size: 4, type: "vec4" },
-          { name: "lnColor", size: 4, type: "vec4" }
+          { name: "lnColor", size: 4, type: "vec4" },
+          { name: "lnLod", size: 4, type: "vec4" }, { name: "lnLod2", size: 4, type: "vec4" },
+          { name: "lnUnit", size: 4, type: "vec4" }
         ],
         fragment: `#ifdef LINESTYLE
           uniform float lnKind; uniform float lnTone; uniform vec3 lnView; uniform vec3 lnProbePos;
           uniform vec3 lnBoxMin; uniform vec3 lnBoxMax; uniform vec3 lnSun; uniform vec4 lnHatch;
           uniform vec4 lnOpt; uniform vec3 lnInk; uniform vec4 lnStyle; uniform vec4 lnGlyph; uniform vec4 lnColor;
+          uniform vec4 lnLod; uniform vec4 lnLod2; uniform vec4 lnUnit;
         #endif`
       };
     }
@@ -142,6 +150,14 @@
       ubo.updateFloat4("lnGlyph", G.glyphCols, G.glyphRows, G.glyphOffset, G.glyphBlend);
       // x: colour mode · y: glass tint strength · z: warm accents · w: share of natural colours
       ubo.updateFloat4("lnColor", G.colour, G.tint, G.accents, G.natural);
+      // step 2 — x: detail levels on · y: px per facade unit · z: close↔mid at · w: mid↔far at
+      ubo.updateFloat4("lnLod", G.lod, G.unitPx, G.lodClose, G.lodFar);
+      // x: floor lines · y: unit joints · z: ridge creases · w: far streak density
+      ubo.updateFloat4("lnLod2", G.floorLines, G.joints, G.creases, G.streaks);
+      // x: is a facade-unit pane · y: floor height used by the cell grid (3.5 = as before
+      // unless detail levels are on) · z: unit width
+      const isU = this.unitH > 0 ? 1 : 0;
+      ubo.updateFloat4("lnUnit", isU, (isU && G.lod) ? this.unitH : 3.5, 3.07, 0);
       ubo.setTexture("lnPal", G.palTex || G.blank);
       // only the glass reads the probe; everything else gets a blank texture so a
       // probe face is never read while it is being drawn into
@@ -299,6 +315,99 @@
             float t = max(min(min(tm.x, tm.y), tm.z), 0.0);
             return (P + R * t) - lnProbePos;
           }
+
+          // Reflection tone seen at point Pc on a surface facing n (one lookup).
+          float lnToneAt(vec3 Pc, vec3 n, vec3 I, out vec4 s4) {
+            vec3 d = lnBoxDir(Pc, reflect(I, n));
+            if (lnOpt.w > 1.5) d = lnBoxDir(Pc, I);
+            s4 = lnCubeC(vec3(d.x * lnOpt.y, d.y, d.z * lnOpt.z));
+            float F = pow(1.0 - abs(dot(I, n)), 2.0);
+            return smoothstep(0.08, 0.65, clamp((1.0 - s4.r) * lnHatch.y * (0.45 + 0.55 * F), 0.0, 1.0));
+          }
+
+          // One glyph cell: tone → mark, category → colour. Returns colour over paper (rgb), ink (a).
+          vec4 lnGlyphMark(float tc, float catC, float vrC, vec2 g, vec2 sc, float w, float hc, float ridge, vec3 paper) {
+            float n = lnStyle.z;
+            float tf = tc * n, i0 = floor(tf), fr = tf - i0;
+            float mw = lnGlyph.w > 0.001 ? smoothstep(0.5 - lnGlyph.w * 0.5, 0.5 + lnGlyph.w * 0.5, fr) : step(0.5, fr);
+            float ka = lnGlyphIndex(i0, n), kb = lnGlyphIndex(min(i0 + 1.0, n), n);
+            // the mark's shape says how dark, its colour says what is reflected:
+            // dot/dash light · slash/plus/cross middle · asterisk/hash/tile dark
+            vec3 colA = lnFam(catC, ka < 2.5 ? 1.0 : ka < 5.5 ? 2.0 : 3.0, vrC);
+            vec3 colB = lnFam(catC, kb < 2.5 ? 1.0 : kb < 5.5 ? 2.0 : 3.0, vrC);
+            // sparse warm accents (full colour only): some light marks change colour,
+            // and a few empty cells get a stipple dot, more along the LED ridges
+            bool accOn = lnColor.x > 1.5 && hc < lnColor.z * 0.07 * ridge;
+            vec3 acc = lnPalC(7.0, floor(fract(hc * 97.31) * 8.0));
+            if (accOn && ka < 2.5) { colA = acc; if (ka < 0.5) ka = 1.0; }
+            if (accOn && kb < 2.5) { colB = acc; if (kb < 0.5) kb = 1.0; }
+            float ga = lnGlyphInk(ka, g, sc, w);
+            float gb = lnGlyphInk(kb, g, sc, w);
+            float ink = mix(ga, gb, mw);
+            return vec4(mix(paper, mix(colA, colB, mw), ink), ink);
+          }
+
+          // Close-level glyph cell with nc columns per unit (detail levels merge columns
+          // on faces turned away). Returns colour (rgb) + ink (a).
+          vec4 lnCloseGlyph(float nc, vec3 P, vec3 ax, float uL, float vL, float ch, vec3 R, float F, vec3 paper, float w) {
+            float cw = 3.07 / nc;
+            vec2 gq = vec2(uL / cw + lnGlyph.z, vL / ch);
+            vec2 cell = floor(gq), g = gq - cell;
+            vec2 sc = vec2(1.0 / max(fwidth(gq.x), 1e-5), 1.0 / max(fwidth(gq.y), 1e-5));   // px per cell
+            float hc = lnHash(vec3(cell, dot(vLnOrigin, vec3(1.0, 7.0, 13.0))));
+            float ridge = (abs(cell.x + 0.5 - lnGlyph.z - nc * 0.5) < 0.75) ? 3.0 : 1.0;
+            vec3 Pc = P + ax * ((cell.x + 0.5 - lnGlyph.z) * cw - uL) + vec3(0.0, (cell.y + 0.5) * ch - vL, 0.0);
+            vec3 dcd = lnBoxDir(Pc, R);
+            vec4 c4 = lnCubeC(vec3(dcd.x * lnOpt.y, dcd.y, dcd.z * lnOpt.z));
+            float catC = lnCat(c4), vrC = c4.b;
+            float tc = smoothstep(0.08, 0.65, clamp((1.0 - c4.r) * lnHatch.y * (0.45 + 0.55 * F), 0.0, 1.0));
+            vec4 o = lnGlyphMark(tc, catC, vrC, g, sc, w, hc, ridge, paper);
+            // cells too small to read (zoomed far out): fall back to an even tone
+            float fb = smoothstep(7.0, 4.0, min(sc.x, sc.y));
+            float ink = mix(o.a, tc * 0.55, fb);
+            vec3 cc = mix(o.rgb, mix(paper, lnFam(catC, 2.0, vrC), tc * 0.55), fb);
+            // debug 3: show the cell grid
+            if (lnOpt.w > 2.5 && lnOpt.w < 3.5) ink = mod(cell.x + cell.y, 2.0) * 0.35 + (1.0 - smoothstep(0.5, 1.5, min(min(g.x, 1.0 - g.x) * sc.x, min(g.y, 1.0 - g.y) * sc.y)));
+            return vec4(cc, ink);
+          }
+
+          // Tone (v1) and Hatch (A) line families for a given tone. baseV = spacing unit of
+          // the horizontals (the close level keeps v1's; the mid level locks them to the floor).
+          vec4 lnLines(float tone, float v, float fwv, float baseV, float d1, float fw1, float d2, float fw2,
+                       float base, float tp, float hw, vec3 paper, vec3 cL, vec3 cM, vec3 cD) {
+            float ink = 0.0; vec3 cc = paper;
+            if (lnStyle.x < 0.5) {
+              // Tone (v1): line width follows the tone, dense lines average to grey
+              float a1 = lnHatchL(v, fwv, baseV, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
+              float a2 = lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3);
+              float a3 = lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2);
+              ink = max(max(a1, a2), a3);
+              cc = mix(mix(mix(cc, cL, a1), cM, a2), cD, a3);
+            } else {
+              // Hatch (A): tone stepped into levels; each level ADDS one family of
+              // fixed-weight lines: 1 sparse horizontals · 2 all horizontals ·
+              // 3 + diagonals · 4 + cross-diagonals · 5 + extra horizontals in between
+              float lv = floor(tone * lnStyle.y + 0.5);
+              float w = max(hw, 0.5);
+              float t1 = tp * 1.6;                         // wider than v1 so lines read as lines
+              if (lv >= 1.0) lnLay(ink, cc, lnHatchC2(v, fwv, baseV, t1 * 2.0, w), cL);
+              if (lv >= 2.0) lnLay(ink, cc, lnHatchC2(v, fwv, baseV, t1, w), cL);
+              if (lv >= 3.0) lnLay(ink, cc, lnHatchC2(d1, fw1, base, t1 * 1.2, w), cM);
+              if (lv >= 4.0) lnLay(ink, cc, lnHatchC2(d2, fw2, base, t1 * 1.2, w), cD);
+              if (lv >= 5.0) lnLay(ink, cc, lnHatchC2(v, fwv, baseV, t1 * 0.5, w), cD);
+            }
+            return vec4(cc, ink);
+          }
+          // smooth value noise in plan (metres): nearby points get nearby values, so a
+          // column of units that shifts a little from floor to floor keeps its threshold
+          float lnVNoise(vec2 p, float seed) {
+            vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+            float a = lnHash(vec3(i, seed)), b = lnHash(vec3(i + vec2(1.0, 0.0), seed));
+            float c = lnHash(vec3(i + vec2(0.0, 1.0), seed)), d = lnHash(vec3(i + vec2(1.0, 1.0), seed));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }
+          // a line of constant pixel width at distance dpx (pixels)
+          float lnPxLine(float dpx, float halfW) { return 1.0 - smoothstep(halfW - 0.5, halfW + 0.5, dpx); }
         #endif`,
         CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `#ifdef LINESTYLE
           {
@@ -359,73 +468,41 @@
               vec3 cL = lnFam(cat, 1.0, vr), cM = lnFam(cat, 2.0, vr), cD = lnFam(cat, 3.0, vr);
 
               // the facade-unit cell grid (glyphs, and accent stippling in the other styles)
+              float H = lnUnit.y;                           // floor height (3.5, or 4.0 on tall floors with detail levels on)
               float uL = dot(P - vLnOrigin, ax), vL = P.y - vLnOrigin.y;
-              float cw = 3.07 / lnGlyph.x, ch = 3.5 / lnGlyph.y;
+              float cw = 3.07 / lnGlyph.x, ch = H / lnGlyph.y;
               vec2 gq = vec2(uL / cw + lnGlyph.z, vL / ch);
               vec2 cell = floor(gq), g = gq - cell;
               vec2 sc = vec2(1.0 / max(fwidth(gq.x), 1e-5), 1.0 / max(fwidth(gq.y), 1e-5));   // px per cell
               float hc = lnHash(vec3(cell, dot(vLnOrigin, vec3(1.0, 7.0, 13.0))));
               // the middle column of each unit carries the LED ridge: stipple gathers there
               float ridge = (abs(cell.x + 0.5 - lnGlyph.z - lnGlyph.x * 0.5) < 0.75) ? 3.0 : 1.0;
+              bool lodOn = lnLod.x > 0.5 && lnUnit.x > 0.5;
 
+              // ── CLOSE level (= the drawing as it was before step 2) ──
               // horizontal lines first: they run across all the panes of a face, so a
               // reflected building shows as a patch of lines cut by the scallops
               float ink = 0.0;
-              if (lnStyle.x < 0.5) {
-                // ── Tone (v1): line width follows the tone, dense lines average to grey ──
-                float a1 = lnHatchL(v, fwv, base, tp, hw * smoothstep(0.02, 0.4, tone) * 1.5);
-                float a2 = lnHatchL(d1, fw1, base, tp * 1.15, hw * smoothstep(0.4, 0.75, tone) * 1.3);
-                float a3 = lnHatchL(d2, fw2, base, tp * 1.15, hw * smoothstep(0.7, 1.0, tone) * 1.2);
-                ink = max(max(a1, a2), a3);
-                cc = mix(mix(mix(cc, cL, a1), cM, a2), cD, a3);
-              } else if (lnStyle.x < 1.5) {
-                // ── Hatch (experiment A): tone is stepped into a few levels and each
-                // level ADDS a family of lines of one fixed weight, like a pen drawing:
-                //   1 sparse horizontals · 2 all horizontals · 3 + diagonals
-                //   4 + cross-diagonals · 5 + extra horizontals in between
-                float lv = floor(tone * lnStyle.y + 0.5);
-                float w = max(hw, 0.5);
-                float spread = 1.6;                          // wider than v1 so lines read as lines
-                float t1 = tp * spread;
-                if (lv >= 1.0) lnLay(ink, cc, lnHatchC2(v, fwv, base, t1 * 2.0, w), cL);
-                if (lv >= 2.0) lnLay(ink, cc, lnHatchC2(v, fwv, base, t1, w), cL);
-                if (lv >= 3.0) lnLay(ink, cc, lnHatchC2(d1, fw1, base, t1 * 1.2, w), cM);
-                if (lv >= 4.0) lnLay(ink, cc, lnHatchC2(d2, fw2, base, t1 * 1.2, w), cD);
-                if (lv >= 5.0) lnLay(ink, cc, lnHatchC2(v, fwv, base, t1 * 0.5, w), cD);
+              if (lnStyle.x < 1.5) {
+                vec4 o = lnLines(tone, v, fwv, base, d1, fw1, d2, fw2, base, tp, hw, paper, cL, cM, cD);
+                cc = o.rgb; ink = o.a;
               } else {
-                // ── Glyphs (experiment B): cells fixed to each facade unit ──
-                // Columns divide the 3.07 m unit (7 ≈ one per pane), rows divide the
-                // 3.5 m floor. One reflection value per cell picks one mark.
+                // Glyphs (experiment B): cells fixed to each facade unit. Columns divide
+                // the 3.07 m unit (7 ≈ one per pane), rows divide the floor.
+                // With detail levels on, a face turned away from the camera merges its
+                // columns so the cells stay wide enough to read (crossfaded, no pop).
                 float w = max(hw, 0.5);
-                vec3 Pc = P + ax * ((cell.x + 0.5 - lnGlyph.z) * cw - uL) + vec3(0.0, (cell.y + 0.5) * ch - vL, 0.0);
-                vec3 dcd = lnBoxDir(Pc, R);
-                vec4 c4 = lnCubeC(vec3(dcd.x * lnOpt.y, dcd.y, dcd.z * lnOpt.z));
-                float rc = c4.r, catC = lnCat(c4), vrC = c4.b;
-                float tc = smoothstep(0.08, 0.65, clamp((1.0 - rc) * lnHatch.y * (0.45 + 0.55 * F), 0.0, 1.0));
-                float n = lnStyle.z;
-                float tf = tc * n, i0 = floor(tf), fr = tf - i0;
-                float mw = lnGlyph.w > 0.001 ? smoothstep(0.5 - lnGlyph.w * 0.5, 0.5 + lnGlyph.w * 0.5, fr) : step(0.5, fr);
-                float ka = lnGlyphIndex(i0, n), kb = lnGlyphIndex(min(i0 + 1.0, n), n);
-                // the mark's shape says how dark, its colour says what is reflected:
-                // dot/dash light · slash/plus/cross middle · asterisk/hash/tile dark
-                vec3 colA = lnFam(catC, ka < 2.5 ? 1.0 : ka < 5.5 ? 2.0 : 3.0, vrC);
-                vec3 colB = lnFam(catC, kb < 2.5 ? 1.0 : kb < 5.5 ? 2.0 : 3.0, vrC);
-                // sparse warm accents (full colour only): some light marks change colour,
-                // and a few empty cells get a stipple dot, more along the LED ridges
-                bool accOn = lnColor.x > 1.5 && hc < lnColor.z * 0.07 * ridge;
-                vec3 acc = lnPalC(7.0, floor(fract(hc * 97.31) * 8.0));
-                if (accOn && ka < 2.5) { colA = acc; if (ka < 0.5) ka = 1.0; }
-                if (accOn && kb < 2.5) { colB = acc; if (kb < 0.5) kb = 1.0; }
-                float ga = lnGlyphInk(ka, g, sc, w);
-                float gb = lnGlyphInk(kb, g, sc, w);
-                ink = mix(ga, gb, mw);
-                vec3 ccG = mix(cc, mix(colA, colB, mw), ink);
-                // cells too small to read (zoomed far out): fall back to an even tone
-                float fb = smoothstep(7.0, 4.0, min(sc.x, sc.y));
-                ink = mix(ink, tc * 0.55, fb);
-                cc = mix(ccG, mix(cc, lnFam(catC, 2.0, vrC), tc * 0.55), fb);
-                // debug 3: show the cell grid
-                if (lnOpt.w > 2.5) ink = mod(cell.x + cell.y, 2.0) * 0.35 + (1.0 - smoothstep(0.5, 1.5, min(min(g.x, 1.0 - g.x) * sc.x, min(g.y, 1.0 - g.y) * sc.y)));
+                float ncA = lnGlyph.x, ncB = lnGlyph.x, mf = 0.0;
+                if (lodOn) {
+                  vec3 uA0 = normalize(vec3(vLnAxisA.x, 0.0, vLnAxisA.z) + 1e-6);
+                  float ai = dot(uA0, I);
+                  float wpx = lnLod.y * sqrt(max(1.0 - ai * ai, 0.0));     // unit width on screen, px
+                  float cf = clamp(wpx / 8.0, 2.0, lnGlyph.x);
+                  ncA = floor(cf); ncB = min(ncA + 1.0, lnGlyph.x); mf = cf - ncA;
+                }
+                vec4 o = lnCloseGlyph(ncA, P, ax, uL, vL, ch, R, F, paper, w);
+                if (mf > 0.001 && ncB > ncA) o = mix(o, lnCloseGlyph(ncB, P, ax, uL, vL, ch, R, F, paper, w), mf);
+                cc = o.rgb; ink = o.a;
               }
 
               // sparse warm stipple in the line styles (full colour only), gathered on the ridges
@@ -434,14 +511,106 @@
                 cc = mix(cc, lnPalC(7.0, floor(fract(hc * 97.31) * 8.0)), dt);
               }
 
+              // ── Step 2: detail levels ──
+              // up = px per facade unit, one value for the whole frame (from the zoom), so
+              // the whole view changes level together and a turntable never pops.
+              //   close (> lnLod.z px): the drawing above, pane by pane
+              //   mid: one cell per half unit per half floor, each half reading its own facing
+              //   far (< lnLod.w px): floor lines + soft vertical streaks per half unit
+              float wC = 1.0, wM = 0.0, wF = 0.0, sl = 0.0;
+              if (lodOn) {
+                float up = lnLod.y;
+                wC = smoothstep(lnLod.z * 0.8, lnLod.z * 1.25, up);
+                wF = 1.0 - smoothstep(lnLod.w * 0.8, lnLod.w * 1.25, up);
+                wM = clamp(1.0 - wC - wF, 0.0, 1.0);
+                // the unit's own frame: A along the unit (0 → 3.07 m), B outward (the bulge)
+                vec3 uA = normalize(vec3(vLnAxisA.x, 0.0, vLnAxisA.z) + 1e-6);
+                vec3 uB = normalize(vec3(vLnAxisB.x, 0.0, vLnAxisB.z) + 1e-6);
+                float xu = dot(P - vLnOrigin, uA);
+                float yu = P.y - vLnOrigin.y;                 // -H … 0 (origin = top of the floor)
+                float side = step(1.535, xu);                 // 0 left half · 1 right half of the bay
+                // the three panes of each half face about 22.5° off the bay's axis
+                vec3 nS = normalize((side > 0.5 ? 0.381 : -0.381) * uA + 0.924 * uB);
+                float fwx = max(fwidth(xu), 1e-5), fwy = max(fwidth(yu), 1e-5);
+                float lw = max(hw, 0.5);
+
+                vec3 cMid = paper; float iMid = 0.0;
+                if (wM > 0.001) {
+                  vec2 gq2 = vec2(xu / 1.535, yu / (H * 0.5));
+                  vec2 cell2 = floor(gq2), g2 = gq2 - cell2;
+                  vec3 Pc = vLnOrigin + uA * ((cell2.x + 0.5) * 1.535) + uB * 0.3 + vec3(0.0, (cell2.y + 0.5) * H * 0.5, 0.0);
+                  vec4 s2; float tm = lnToneAt(Pc, nS, I, s2);
+                  float catM = lnCat(s2), vrM = s2.b;
+                  if (lnStyle.x > 1.5) {
+                    vec2 sc2 = vec2(1.0 / max(fwidth(gq2.x), 1e-5), 1.0 / max(fwidth(gq2.y), 1e-5));
+                    float hc2 = lnHash(vec3(cell2, dot(vLnOrigin, vec3(1.0, 7.0, 13.0))));
+                    vec4 o = lnGlyphMark(tm, catM, vrM, g2, sc2, lw, hc2, 1.0, paper);
+                    cMid = o.rgb; iMid = o.a;
+                  } else {
+                    // horizontals locked to the floor (spacing = floor / 2^k), tone per cell
+                    vec4 o = lnLines(tm, yu, fwy, H / 64.0, d1, fw1, d2, fw2, base, tp, hw, paper,
+                                     lnFam(catM, 1.0, vrM), lnFam(catM, 2.0, vrM), lnFam(catM, 3.0, vrM));
+                    cMid = o.rgb; iMid = o.a;
+                  }
+                }
+
+                vec3 cFar = paper; float iFar = 0.0;
+                if (wF > 0.001) {
+                  // a streak runs down each half-unit column; it shows wherever the reflection
+                  // there is darker than that column's own threshold, so darker bands gather
+                  // more streaks. Sampled at every height, so streaks start and stop softly.
+                  float xs = side > 0.5 ? 2.30 : 0.77;
+                  vec3 Ps = vLnOrigin + uA * xs + uB * 0.3 + vec3(0.0, yu, 0.0);
+                  vec4 s3; float ts = clamp(lnToneAt(Ps, nS, I, s3) * lnLod2.w, 0.0, 1.0);
+                  float catF = lnCat(s3), vrF = s3.b;
+                  vec2 colKey = Ps.xz / 1.2;                        // where this streak stands, in plan
+                  float th1 = 0.1 + 0.75 * clamp(lnVNoise(colKey, 3.0) * 1.6 - 0.3, 0.0, 1.0);
+                  float th2 = 0.6 + 0.35 * lnVNoise(colKey, 7.0);
+                  float s1 = lnPxLine(abs(xu - xs) / fwx, lw) * smoothstep(th1 - 0.05, th1 + 0.05, ts);
+                  float s2 = lnPxLine(abs(xu - xs - (side > 0.5 ? 0.42 : -0.42)) / fwx, lw) * smoothstep(th2 - 0.05, th2 + 0.05, ts);
+                  vec3 fc = lnFam(catF, ts < 0.4 ? 1.0 : ts < 0.7 ? 2.0 : 3.0, vrF);
+                  float ha = lnHash(vec3(floor(colKey), 11.0));      // a few warm streaks (full colour)
+                  if (lnColor.x > 1.5 && ha < lnColor.z * 0.12) fc = lnPalC(7.0, floor(fract(ha * 97.31) * 8.0));
+                  iFar = max(s1, s2);
+                  cFar = mix(paper, fc, iFar);
+                }
+
+                cc = cc * wC + cMid * wM + cFar * wF;
+                ink = ink * wC + iMid * wM + iFar * wF;
+
+                // structure drawn in the glass at a constant pixel width once the real
+                // mullions get thinner than a pixel (mid and far)
+                float sW = 1.0 - smoothstep(lnLod.z * 0.9, lnLod.z * 1.6, up);
+                if (sW > 0.001) {
+                  // floor line at the top of each unit; every 2nd / 4th … floor when they crowd
+                  float floorPx = H / 3.07 * up * 0.816;
+                  float k = max(log2(7.0 / max(floorPx, 1e-3)), 0.0);
+                  float k0 = floor(k), kf = k - k0;
+                  float fi = floor(vLnOrigin.y / H + 0.5);
+                  float keep = mix(step(mod(fi, exp2(k0)), 0.5), step(mod(fi, exp2(k0 + 1.0)), 0.5), smoothstep(0.3, 0.9, kf));
+                  float fl = lnPxLine(-yu / fwy, lw) * keep * lnLod2.x;
+                  // unit joints (the valleys) and the ridge crease; they fade as units crowd
+                  float jt = lnPxLine(xu / fwx, lw) * lnLod2.y * smoothstep(3.0, 7.0, up);
+                  float cr = lnPxLine(abs(xu - 1.535) / fwx, lw) * lnLod2.z * smoothstep(5.0, 10.0, up);
+                  sl = max(max(fl, jt), cr) * sW;
+                }
+              }
+
               // outlines of what is reflected (edges inside a pane, not between panes)
               float flatN = 1.0 - smoothstep(0.01, 0.06, length(fwidth(N)));
-              float er = smoothstep(0.05, 0.18, fwidth(r)) * flatN * lnOpt.x;
+              float er = smoothstep(0.05, 0.18, fwidth(r)) * flatN * lnOpt.x * (wC + 0.5 * wM);
               ink = max(ink, er);
               cc = mix(cc, cD, er);
+              ink = max(ink, sl);
+              cc = mix(cc, lnInk, sl);
 
               if (lnColor.x > 0.5 && lnOpt.w < 0.5) outc = cc;
               else outc = (lnOpt.w > 0.5 && lnOpt.w < 2.5) ? vec3(r) : mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0));
+              // debug 4: which detail level (blue close · green mid · orange far)
+              if (lnOpt.w > 3.5) {
+                vec3 lc = vec3(0.35, 0.55, 1.0) * wC + vec3(0.25, 0.75, 0.35) * wM + vec3(1.0, 0.55, 0.15) * wF;
+                outc = mix(mix(vec3(1.0), lnInk, clamp(ink, 0.0, 1.0)), lc, lnUnit.x > 0.5 ? 0.45 : 0.0);
+              }
             }
             color = vec4(outc, 1.0);
           }
@@ -450,12 +619,12 @@
     }
   }
 
-  function lineMat(name, kind, tone, cat) {
+  function lineMat(name, kind, tone, cat, unitH) {
     const m = new BABYLON.StandardMaterial(name, scene);
     m.disableLighting = true;
     m.backFaceCulling = true;
     m.transparencyMode = BABYLON.Material.MATERIAL_OPAQUE;
-    m.lnPlugin = new LinePlugin(m, kind, tone, cat);
+    m.lnPlugin = new LinePlugin(m, kind, tone, cat, unitH);
     return m;
   }
 
@@ -487,15 +656,18 @@
 
   // ── Assign the drawing materials ──────────────────────────────────────────
   const M = {
-    paper: lineMat("ln_paper", 0), glass: lineMat("ln_glass", 1), ink: lineMat("ln_ink", 2)
+    paper: lineMat("ln_paper", 0), glass: lineMat("ln_glass", 1), ink: lineMat("ln_ink", 2),
+    // facade-unit glass knows its floor height, for the detail levels (step 2)
+    glassU35: lineMat("ln_glass_u35", 1, 1, 0, 3.5), glassU40: lineMat("ln_glass_u40", 1, 1, 0, 4.0)
   };
+  const unitGlass = (m) => m.name.startsWith("I|FacadeUnit_4.0|") ? M.glassU40 : m.name.startsWith("I|FacadeUnit_") ? M.glassU35 : M.glass;
   // Lines in the drawing: floor lines (X mullion), vertical mullions at the
   // ridges and joints (Z mullions), columns, trellis, railings. The deep
   // horizontal fins (Y mullions) and the LED strips stay paper for now.
   const isInk = (m) => /X mullion|Z mullions|columns/i.test(m.name) || m._part === "facade_railings" ||
     ["aluminum_dark", "walnut_black"].includes(m._mat);
   for (const m of meshes) {
-    m.material = m._mat === "glass_green" ? M.glass : isInk(m) ? M.ink : M.paper;
+    m.material = m._mat === "glass_green" ? unitGlass(m) : isInk(m) ? M.ink : M.paper;
   }
   oldMats.forEach((mt) => mt.dispose(true, true));
 
@@ -605,6 +777,7 @@
   }, { passive: false });
 
   let playing = true, secPerTurn = 90, lastT = performance.now(), offline = false;
+  let tile = null;                                    // set while rendering a tiled still
   scene.onBeforeRenderObservable.add(() => {
     const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
     if (playing && !offline) cam.alpha += (2 * Math.PI / secPerTurn) * dt;
@@ -612,6 +785,13 @@
     cam.orthoTop = orthoHalf; cam.orthoBottom = -orthoHalf; cam.orthoLeft = -orthoHalf * a; cam.orthoRight = orthoHalf * a;
     cam.panningSensibility = 1400 / orthoHalf;
     cam.target.subtractToRef(cam.position, G.view); G.view.normalize();
+    if (tile) {                                       // tiled still: this frame is one piece of a bigger picture
+      cam.orthoLeft = tile.l; cam.orthoRight = tile.r; cam.orthoTop = tile.t; cam.orthoBottom = tile.b;
+    }
+    // step 2: px per 3.07 m facade unit, measured in line pixels (so "same look" renders
+    // pick the same level as the preview, and "finer" renders a closer one)
+    const fullH = tile ? tile.fullH : engine.getRenderHeight();
+    G.unitPx = 3.07 * fullH / pxScale() / (2 * orthoHalf);
   });
 
   // ── Outlines: edge detection on depth + normals ───────────────────────────
@@ -619,13 +799,14 @@
   const T = BABYLON.GeometryBufferRenderer;
   const depthTex = () => gbr.getGBuffer().textures[gbr.getTextureIndex(T.DEPTH_TEXTURE_TYPE)];
   const normalTex = () => gbr.getGBuffer().textures[gbr.getTextureIndex(T.NORMAL_TEXTURE_TYPE)];
+  const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const E = { width: 1, depthTh: 0.6, normalCos: Math.cos(BABYLON.Tools.ToRadians(75)) };
 
   BABYLON.Effect.ShadersStore["lnEdgesFragmentShader"] = `
     precision highp float;
     varying vec2 vUV;
     uniform sampler2D textureSampler; uniform sampler2D lnDepth; uniform sampler2D lnNormal;
-    uniform vec2 lnTexel; uniform vec4 lnEdge; uniform vec3 lnInk;
+    uniform vec2 lnTexel; uniform vec4 lnEdge; uniform vec3 lnInk; uniform vec4 lnEdge2;
     float dep(vec2 uv) { return texture2D(lnDepth, uv).r; }
     vec4 nrm(vec2 uv) {
       vec3 n = texture2D(lnNormal, uv).xyz;
@@ -641,22 +822,38 @@
       float dd = dep(vUV - vec2(0.0, o.y)), du = dep(vUV + vec2(0.0, o.y));
       // second difference: zero on any flat surface, however steeply it is seen
       float lap = max(abs(dl + dr - 2.0 * dc), abs(du + dd - 2.0 * dc));
-      float e = smoothstep(lnEdge.y, lnEdge.y * 2.0, lap);
+      // far detail level (lnEdge2.x → 1): ignore depth steps smaller than lnEdge2.y metres (6 m)
+      // (the sunshade fins), keep silhouettes and setbacks
+      float dTh = mix(lnEdge.y, max(lnEdge.y, lnEdge2.y), lnEdge2.x);
+      float e = smoothstep(dTh, dTh * 2.0, lap);
       vec4 nc = nrm(vUV);
       vec4 n1 = nrm(vUV - vec2(o.x, 0.0)), n2 = nrm(vUV + vec2(o.x, 0.0));
       vec4 n3 = nrm(vUV - vec2(0.0, o.y)), n4 = nrm(vUV + vec2(0.0, o.y));
       float m = min(min(dot(nc.xyz, n1.xyz), dot(nc.xyz, n2.xyz)), min(dot(nc.xyz, n3.xyz), dot(nc.xyz, n4.xyz)));
       float valid = nc.w * n1.w * n2.w * n3.w * n4.w;
-      e = max(e, valid * (1.0 - smoothstep(lnEdge.z - 0.06, lnEdge.z + 0.06, m)));
+      float en = valid * (1.0 - smoothstep(lnEdge.z - 0.06, lnEdge.z + 0.06, m));
+      if (lnEdge2.x > 0.001) {
+        // a fold must also show between samples a few px either side, so features
+        // thinner than that (fins less than a pixel deep) leave no outline
+        vec2 o2 = o * lnEdge2.z;
+        vec4 a1 = nrm(vUV - vec2(o2.x, 0.0)), a2 = nrm(vUV + vec2(o2.x, 0.0));
+        vec4 b1 = nrm(vUV - vec2(0.0, o2.y)), b2 = nrm(vUV + vec2(0.0, o2.y));
+        float wide = a1.w * a2.w * b1.w * b2.w * (1.0 - smoothstep(lnEdge.z - 0.06, lnEdge.z + 0.06, min(dot(a1.xyz, a2.xyz), dot(b1.xyz, b2.xyz))));
+        en *= mix(1.0, wide, lnEdge2.x);
+      }
+      e = max(e, en);
       gl_FragColor = vec4(mix(c, lnInk, e), 1.0);
     }`;
-  const edges = new BABYLON.PostProcess("lnEdges", "lnEdges", ["lnTexel", "lnEdge", "lnInk"], ["lnDepth", "lnNormal"],
+  const edges = new BABYLON.PostProcess("lnEdges", "lnEdges", ["lnTexel", "lnEdge", "lnInk", "lnEdge2"], ["lnDepth", "lnNormal"],
     1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, engine);
   edges.samples = 4;                                  // MSAA for the drawing itself
   edges.onApply = (eff) => {
     eff.setFloat2("lnTexel", 1 / edges.width, 1 / edges.height);
     eff.setFloat4("lnEdge", E.width * pxScale(), E.depthTh, E.normalCos, gbr.normalsAreUnsigned ? 1 : 0);
     eff.setFloat3("lnInk", INK[0], INK[1], INK[2]);
+    // step 2: fade out outlines of sub-pixel features as the view reaches the far level
+    const farE = G.lod ? 1 - smoothstep(G.lodFar, G.lodFar * 2, G.unitPx) : 0;
+    eff.setFloat4("lnEdge2", farE, 6.0, 2.5, 0);
     eff.setTexture("lnDepth", depthTex());
     eff.setTexture("lnNormal", normalTex());
   };
@@ -676,7 +873,7 @@
   $("debug").addEventListener("change", (e) => { G.debug = +e.target.value; });
   const STYLE_NAMES = ["tone-v1", "hatchA", "glyphsB"];
   const COLOUR_NAMES = ["", "_greens", "_colourC"];
-  const styleName = () => (STYLE_NAMES[G.style] || "style" + G.style) + COLOUR_NAMES[G.colour];
+  const styleName = () => (STYLE_NAMES[G.style] || "style" + G.style) + COLOUR_NAMES[G.colour] + (G.lod ? "_lod" : "");
   $("style").addEventListener("change", (e) => { G.style = +e.target.value; });
   bindRange("levels", (v) => v.toFixed(0), (v) => { G.levels = v; });
   bindRange("glyphSteps", (v) => v.toFixed(0), (v) => { G.glyphSteps = v; });
@@ -690,6 +887,19 @@
   bindRange("natural", (v) => v.toFixed(2), (v) => { G.natural = v; });
   bindRange("glassGreen", (v) => (v > 0 ? "leaf " : v < 0 ? "teal " : "") + v.toFixed(2), (v) => { G.glassGreen = v; buildPalette(); });
   bindRange("sat", (v) => v.toFixed(2), (v) => { G.sat = v; buildPalette(); });
+  // step 2: detail levels
+  $("lod").addEventListener("change", (e) => { G.lod = +e.target.value; });
+  bindRange("lodClose", (v) => v.toFixed(0), (v) => { G.lodClose = v; });
+  bindRange("lodFar", (v) => v.toFixed(0), (v) => { G.lodFar = v; });
+  bindRange("floorLines", (v) => v.toFixed(2), (v) => { G.floorLines = v; });
+  bindRange("joints", (v) => v.toFixed(2), (v) => { G.joints = v; });
+  bindRange("creases", (v) => v.toFixed(2), (v) => { G.creases = v; });
+  bindRange("streaks", (v) => v.toFixed(2), (v) => { G.streaks = v; });
+  const lodName = () => {
+    if (!G.lod) return "off";
+    const u = G.unitPx, c = G.lodClose, f = G.lodFar;
+    return u >= c * 1.25 ? "close" : u > c * 0.8 ? "close/mid blend" : u >= f * 1.25 ? "mid" : u > f * 0.8 ? "mid/far blend" : "far";
+  };
   $("structure").addEventListener("change", (e) => { G.structure = +e.target.value; INK = G.structure ? INK_GREEN : INK_BLACK; });
 
   // Saved view: the camera angle, zoom and centre, so before/after clips match.
@@ -764,7 +974,8 @@
   async function waitReady() { await scene.whenReadyAsync(); for (let i = 0; i < 3; i++) scene.render(); }
 
   // shared setup/teardown around an offline job
-  async function beginOffline(w, h, ss, detail) {
+  // lineH: height of the whole picture (differs from h only for tiled stills)
+  async function beginOffline(w, h, ss, detail, lineH) {
     offline = true; cancelOffline = false;
     engine.stopRenderLoop(loop);
     const prev = { hsl: engine.getHardwareScalingLevel(), samples: edges.samples };
@@ -773,7 +984,7 @@
     // detail "same": lines keep the look of the preview, just sharper
     // detail "fine": lines are sized in output pixels, so a bigger frame holds more of them
     const cssH = canvas.clientHeight || h;
-    pxOverride = detail === "same" ? (h / cssH) * ss : ss;
+    pxOverride = detail === "same" ? ((lineH || h) / cssH) * ss : ss;
     edges.samples = ss > 1 ? 1 : 4;                      // supersampling already smooths
     refreshGbr();
     await waitReady();
@@ -889,7 +1100,49 @@
   }
 
   $("renderBtn").addEventListener("click", () => { if (offline) { cancelOffline = true; return; } renderOffline(); });
-  $("stillBtn").addEventListener("click", () => { if (!offline) saveStill(); });
+  // Tiled still for print (step 2): the picture is drawn as 1920×1080 pieces, each with
+  // a 32 px margin so outlines at the seams match, then stitched into one PNG.
+  // Line weights and detail levels are worked out for the whole picture, not the piece.
+  async function saveTiledStill(W, H) {
+    const ss = +$("outSS").value, detail = $("outDetail").value;
+    const TW = 1920, TH = 1080, MG = 32;
+    const nx = Math.ceil(W / TW), ny = Math.ceil(H / TH);
+    let big;
+    try {
+      big = document.createElement("canvas"); big.width = W; big.height = H;
+      var bctx = big.getContext("2d", { alpha: false });
+      if (!bctx) throw new Error("no canvas");
+    } catch (e) { status("This browser can't hold a picture that big. Try a smaller still size."); return; }
+    $("stillBtn").textContent = "Cancel"; $("stillBtn").classList.add("on");
+    const job = await beginOffline(TW + 2 * MG, TH + 2 * MG, ss, detail, H);
+    const halfH = orthoHalf, halfW = orthoHalf * W / H;
+    const t0 = performance.now();
+    try {
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (cancelOffline) break;
+        const x0 = i * TW - MG, y0 = j * TH - MG, x1 = x0 + TW + 2 * MG, y1 = y0 + TH + 2 * MG;
+        tile = { l: -halfW + 2 * halfW * x0 / W, r: -halfW + 2 * halfW * x1 / W,
+                 t: halfH - 2 * halfH * y0 / H, b: halfH - 2 * halfH * y1 / H, fullH: H * ss };
+        scene.render(); scene.render();                 // second pass: edge buffers match this piece
+        const cw = Math.min(TW, W - i * TW), chh = Math.min(TH, H - j * TH);
+        bctx.drawImage(canvas, MG * ss, MG * ss, cw * ss, chh * ss, i * TW, j * TH, cw, chh);
+        status(`Rendering piece ${j * nx + i + 1} of ${nx * ny} · ${W}×${H}`);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    } finally { tile = null; endOffline(job); $("stillBtn").textContent = "Save still"; $("stillBtn").classList.remove("on"); }
+    if (cancelOffline) { status("Still cancelled."); return; }
+    status("Writing the PNG…");
+    const blob = await new Promise((r) => big.toBlob(r, "image/png"));
+    if (!blob) { status("Couldn't write a PNG that big. Try a smaller still size."); return; }
+    download(blob, fileBase(W, H, ss) + `_still_${Date.now()}.png`);
+    status(`Saved a ${W}×${H} still (${nx * ny} pieces, ${((performance.now() - t0) / 1000).toFixed(0)} s).`);
+  }
+  $("stillBtn").addEventListener("click", () => {
+    if (offline) { cancelOffline = true; return; }
+    const sz = $("stillSize").value;
+    if (sz === "same") saveStill();
+    else { const W = +sz; saveTiledStill(W, Math.round(W * 9 / 16)); }
+  });
 
   // dashed guide showing what a 16:9 output frame will contain
   function placeGuide() {
@@ -906,6 +1159,7 @@
   scene.executeWhenReady(() => {
     setInterval(() => {
       if (offline) return;
+      $("lodNow").textContent = `Now: ${G.unitPx.toFixed(1)} px per unit → ${lodName()}`;
       status(`${engine.getFps().toFixed(0)} fps · ${canvas.width}×${canvas.height} px\n` +
              `Drag to turn · right-drag to pan · scroll to zoom`);
     }, 500);
