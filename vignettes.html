@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plundertectonics — Vignettes</title>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+  <script src="js/sun.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #e3e0d8; font: 12px/1.4 system-ui, sans-serif; color: #111; }
+    #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #c { display: block; outline: none; background: #fff; box-shadow: 0 2px 18px rgba(0,0,0,0.18); touch-action: none; cursor: grab; }
+    #c.drag { cursor: grabbing; }
+    #panel { position: absolute; top: 10px; left: 10px; width: 250px; background: rgba(255,255,255,0.94);
+             border: 1px solid #111; padding: 8px 11px 10px; max-height: calc(100vh - 20px); overflow-y: auto; box-sizing: border-box; z-index: 2; }
+    #panel h1 { font-size: 13px; margin: 0 0 6px; letter-spacing: 0.02em; }
+    #panel label { display: block; margin: 5px 0 1px; }
+    #panel input[type=range] { width: 100%; margin: 0; }
+    #panel .row { display: flex; gap: 5px; margin-top: 5px; }
+    #panel button, #panel select, #panel input[type=date] { flex: 1; font: inherit; background: #fff; border: 1px solid #111; padding: 3px 4px; cursor: pointer; min-width: 0; }
+    #panel button.on { background: #111; color: #fff; }
+    #panel .check { display: flex; align-items: center; gap: 6px; }
+    #panel .val { float: right; color: #555; }
+    #panel .note { color: #666; font-size: 11px; margin-top: 3px; }
+    details { margin-top: 6px; border-top: 1px solid #ddd; padding-top: 4px; } summary { cursor: pointer; font-weight: 600; }
+    #status { margin-top: 8px; color: #555; white-space: pre-line; }
+    #panel.hidden > :not(#hideBtn) { display: none; }
+    #panel.hidden { width: auto; }
+    #hideBtn { position: absolute; top: 5px; right: 5px; border: none !important; flex: none !important; padding: 0 4px !important; }
+    .slot { display: grid; grid-template-columns: 1fr auto auto; gap: 4px; margin-top: 4px; align-items: center; }
+    .slot span { font-weight: 600; } .slot small { color: #888; font-weight: 400; }
+    .slot button { flex: none; padding: 2px 7px; }
+    #nightOnly, #dayOnly { margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="c" tabindex="0"></canvas></div>
+  <div id="panel">
+    <button id="hideBtn" title="Hide panel">–</button>
+    <h1>Vignettes · perspective · 4:3</h1>
+
+    <div class="row"><button id="dayBtn" class="on">Day</button><button id="nightBtn">Night</button></div>
+
+    <details open><summary>Views</summary>
+      <div id="slots"></div>
+      <div class="row"><button id="copyViews" title="Copy every saved view as text">Copy views</button><button id="pasteViews" title="Paste views copied earlier">Paste views</button></div>
+      <div class="note">Click the canvas, then: W A S D move · Q E down / up · Shift faster · drag to look · right-drag to slide · scroll to move forward.</div>
+    </details>
+
+    <details open><summary>Camera</summary>
+      <label>Focal length (35 mm equivalent) <span class="val" id="focalVal"></span>
+        <input type="range" id="focal" min="12" max="135" step="1" value="28"></label>
+      <label class="check"><input type="checkbox" id="straight" checked> Straighten verticals (2-point perspective)</label>
+      <label>Move speed <span class="val" id="speedVal"></span>
+        <input type="range" id="speed" min="0.5" max="80" step="0.5" value="12"></label>
+      <label>Preview quality
+        <select id="quality"><option value="0.5">Fast (½)</option><option value="1" selected>Normal</option><option value="1.5">Sharp (1.5×)</option></select></label>
+    </details>
+
+    <details id="dayOnly" open><summary>Sun and shadows</summary>
+      <div class="row"><input type="date" id="date" value="2026-03-21"></div>
+      <label>Time <span class="val" id="timeVal"></span>
+        <input type="range" id="time" min="300" max="1200" step="5" value="900"></label>
+      <label>Shadow lines <span class="val" id="shadowLinesVal"></span>
+        <input type="range" id="shadowLines" min="0" max="1.5" step="0.05" value="0.8"></label>
+      <label>Shadow lines on glass <span class="val" id="shadowGlassVal"></span>
+        <input type="range" id="shadowGlass" min="0" max="1.5" step="0.05" value="0.7"></label>
+      <label>Ambient light <span class="val" id="ambientVal"></span>
+        <input type="range" id="ambient" min="0" max="0.8" step="0.02" value="0.32"></label>
+    </details>
+
+    <details id="nightOnly" open style="display:none"><summary>Night · LEDs</summary>
+      <label>LED moment <span class="val" id="ledTVal"></span>
+        <input type="range" id="ledT" min="11" max="79" step="0.1" value="17"></label>
+      <label>LED brightness <span class="val" id="ledVal"></span>
+        <input type="range" id="led" min="0" max="2.5" step="0.05" value="1.2"></label>
+      <label>Afterglow (s) <span class="val" id="tauVal"></span>
+        <input type="range" id="tau" min="0.4" max="4" step="0.1" value="1.4"></label>
+      <label>Refraction ghosts <span class="val" id="ghostVal"></span>
+        <input type="range" id="ghost" min="0" max="1" step="0.05" value="0.6"></label>
+      <label>Idle glow <span class="val" id="idleVal"></span>
+        <input type="range" id="idle" min="0" max="0.3" step="0.01" value="0.05"></label>
+      <label>Interior lights <span class="val" id="interiorVal"></span>
+        <input type="range" id="interior" min="0" max="1" step="0.02" value="0.3"></label>
+      <label>Warm light near the towers <span class="val" id="warmVal"></span>
+        <input type="range" id="warm" min="0" max="1.5" step="0.05" value="0.7"></label>
+      <label>Bloom <span class="val" id="bloomVal"></span>
+        <input type="range" id="bloom" min="0" max="2" step="0.05" value="1"></label>
+    </details>
+
+    <details open><summary>Drawing</summary>
+      <label>Character cell (px) <span class="val" id="cellVal"></span>
+        <input type="range" id="cell" min="5" max="24" step="0.5" value="9"></label>
+      <label>Mark density <span class="val" id="densityVal"></span>
+        <input type="range" id="density" min="0.4" max="2" step="0.05" value="1"></label>
+      <label>Grass strokes <span class="val" id="grassVal"></span>
+        <input type="range" id="grass" min="0" max="1.5" step="0.05" value="0.9"></label>
+      <label>Line weight <span class="val" id="weightVal"></span>
+        <input type="range" id="weight" min="0.5" max="2.5" step="0.05" value="1"></label>
+      <label>Outlines (px) <span class="val" id="edgeVal"></span>
+        <input type="range" id="edge" min="0" max="3" step="0.25" value="1"></label>
+      <label>Sky field (Agnes Martin lines) <span class="val" id="fieldVal"></span>
+        <input type="range" id="field" min="0" max="1" step="0.05" value="0.5"></label>
+      <label>Field over the drawing <span class="val" id="fieldOverVal"></span>
+        <input type="range" id="fieldOver" min="0" max="0.6" step="0.02" value="0.12"></label>
+      <label>Warm accents <span class="val" id="accentsVal"></span>
+        <input type="range" id="accents" min="0" max="1.5" step="0.05" value="0.5"></label>
+      <label>Saturation <span class="val" id="satVal"></span>
+        <input type="range" id="sat" min="0.3" max="1.6" step="0.05" value="1"></label>
+      <details><summary>Glass (turntable glyphs)</summary>
+        <label>Glass marks
+          <select id="style"><option value="2" selected>Glyphs</option><option value="1">Hatch</option><option value="0">Tone</option></select></label>
+        <label>Reflection strength <span class="val" id="strengthVal"></span>
+          <input type="range" id="strength" min="0.5" max="3" step="0.05" value="1.6"></label>
+        <label>Columns per facade unit <span class="val" id="glyphColsVal"></span>
+          <input type="range" id="glyphCols" min="2" max="14" step="1" value="7"></label>
+        <label>Rows per floor <span class="val" id="glyphRowsVal"></span>
+          <input type="range" id="glyphRows" min="2" max="14" step="1" value="7"></label>
+        <label>Glass tint <span class="val" id="tintVal"></span>
+          <input type="range" id="tint" min="0" max="1" step="0.05" value="0.5"></label>
+        <label>Glass green <span class="val" id="glassGreenVal"></span>
+          <input type="range" id="glassGreen" min="-1" max="1" step="0.05" value="0"></label>
+        <label>Close ↔ mid at (px per unit) <span class="val" id="lodCloseVal"></span>
+          <input type="range" id="lodClose" min="20" max="120" step="1" value="50"></label>
+        <label>Mid ↔ far at (px per unit) <span class="val" id="lodFarVal"></span>
+          <input type="range" id="lodFar" min="5" max="40" step="1" value="14"></label>
+      </details>
+    </details>
+
+    <details open><summary>Trees, people, stones</summary>
+      <label>Trees on SiteTOPO <span class="val" id="treesVal"></span>
+        <input type="range" id="trees" min="0" max="2.5" step="0.05" value="1"></label>
+      <label>People on Courts <span class="val" id="peopleVal"></span>
+        <input type="range" id="people" min="0" max="3" step="0.05" value="1"></label>
+      <label>Stones on Courts <span class="val" id="stonesVal"></span>
+        <input type="range" id="stones" min="0" max="3" step="0.05" value="1"></label>
+      <div class="row"><button id="regen">Apply</button><button id="reseed">New seed</button></div>
+      <div class="note" id="entInfo"></div>
+    </details>
+
+    <details open><summary>Render</summary>
+      <label>Size (4:3 landscape)
+        <select id="outSize">
+          <option value="2400">2400 × 1800 (screen)</option>
+          <option value="4000">4000 × 3000</option>
+          <option value="8000" selected>8000 × 6000 (≈220 dpi at 36 × 27 in)</option>
+          <option value="10800">10800 × 8100 (300 dpi at 36 × 27 in)</option>
+        </select></label>
+      <label>Detail
+        <select id="outDetail"><option value="1" selected>Same look as preview</option><option value="0.67">Finer (1.5× more cells)</option><option value="0.5">Finest (2× more cells)</option></select></label>
+      <label>Supersampling
+        <select id="outSS"><option value="1">Off</option><option value="2" selected>2× (smoother, slower)</option></select></label>
+      <div class="row"><button id="renderBtn">Render PNG</button></div>
+    </details>
+
+    <div id="status">Starting…</div>
+  </div>
+  <script src="js/vignette.js"></script>
+</body>
+</html>
